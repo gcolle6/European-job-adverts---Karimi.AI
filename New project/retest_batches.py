@@ -36,7 +36,8 @@ os.chdir(ROOT)
 
 # the batches' original jobs (client_log.jsonl of each batch folder)
 JOBS = {1: "4e0ddade887f5fd1", 2: "c912c7c114abe681", 3: "98f8655ab9bf0230", 4: "07b7429290f06593",
-        5: "f76845a0cb2038e4"}
+        5: "f76845a0cb2038e4", 6: "47e42aa0c311a222", 7: "0315e21c77cb2bb6", 8: "c184d7cdacc6f0ea",
+        9: "e095e8b0fce3ce40", 10: "58ef31d8249384f8"}
 BUCKET = "gs://karimi-normalise-2026-jobs"
 SDK = Path(os.environ.get("LOCALAPPDATA", "")) / "Google/Cloud SDK/google-cloud-sdk"
 
@@ -56,7 +57,9 @@ def main() -> int:
     from karimi_normalise.store import LocalStore, jf, write_json
     from karimi_normalise.versions import RULES_VERSION
 
-    dict_dir = sorted(STORE.glob("[0-9]*/manifest.json"),
+    # released versions only: a development freeze (`0.0.dev1`) has no number to sort by
+    dict_dir = sorted((p for p in STORE.glob("[0-9]*/manifest.json")
+                       if all(x.isdigit() for x in p.parent.name.split("."))),
                       key=lambda p: tuple(int(x) for x in p.parent.name.split(".")))[-1].parent
     os.environ["KARIMI_DICT"] = str(dict_dir)
     os.environ.setdefault("KARIMI_JUDGE_URL", "http://127.0.0.1:8080")

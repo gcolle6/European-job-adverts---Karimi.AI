@@ -407,6 +407,16 @@ del giudice resta quella del giorno, perché il giudice non è cambiato) e
 confronta le due letture con lo stesso strumento. Il ritest non aggiunge annunci
 a Explore e non entra nella revisione umana.
 
+Secondo ritest, 2026-11-27, lotti 6-10 con regole 0.4.12 e dizionario 0.4.3:
+lotto 6 da 9,2% a 4,5%, 7 da 9,4% a 4,9%, 8 da 7,5% a 5,4%, 9 da 6,6% a 5,1%,
+10 da 3,5% a **4,3%**. La parte dell'Inspector, l'unica letta con lo stesso
+strumento, scende ovunque e si ferma allo stesso piano: 6,5 → 1,7, 5,9 → 2,1,
+5,9 → 1,9, 3,3 → 2,1, 2,2 → 2,1. Il lotto 10 sale solo per il giudice dei gruppi
+(0,2% → 1,0%: 5 coppie su 40 invece di 1, su un dizionario diverso, 0.4.3 contro
+0.4.2); le parti del giudice sono campioni di 40 e 100 coppie e oscillano di
+circa un punto da sole. Lettura: le regole hanno chiuso il vecchio, ma ogni
+lotto nuovo porta il suo ~2% di forme mai viste, e il colore resta giallo.
+
 **Giro del lotto 2 → regole 0.4.3.** Errori degli agenti: 125 dell'Inspector
 (titoli di studio 56, code facoltative 24, "required" 15, "or similar" 13,
 lingue 16) e 3 tipi nuovi dell'Esploratore. Tutti corretti; i tipi
