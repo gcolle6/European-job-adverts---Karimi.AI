@@ -666,6 +666,46 @@ Format: version · date · what changed · how it was measured.
   skills ungrouped ~1% of requirements, degrees ~0.2%, names lost ~0.5% of
   items; keys of 5+ words ~10% (the object buried in its frame: not a rule's
   job, kept for the open-weight model test).
+- **0.4.14** · 2026-11-29 · the user's review of batch 11 (rules 0.4.12):
+  **17 of 100 wrong**, down from 20-26 on batches 7-10; 0.4.13 had touched
+  none of the 17. One rule per kind, each with a control. *Lists*: common
+  nouns after `with`, behind an object of its own, say how and stay one
+  (`delivering solutions with high availability, resilience, security and
+  performance requirements`; `analysis of big data sets with quantitative,
+  qualitative or mixed methodologies`), names after `with` are the asks with
+  the object aside (`building APIs with Flask, Django` is Flask, Django);
+  `functional and regression testing` shares its tail as `hardware and
+  software problems` does (testing, development, design, analysis,
+  engineering added, and the tail must close the phrase); an item opening
+  with its own verb takes no neighbour's head (`respond to user queries, and
+  deliver dedicated studies`; `analyzing X and building Y`); hyphenated
+  modifiers in a row describe one noun (`high-ambiguity, high-velocity
+  environments`), not before `skills`; `..., with the ability to X, Y and Z`
+  is the skills and then one per ability; `school and/or work experience` is
+  experience, `text and/or numerical data` is data; `in one of these fields`
+  says nothing and `through an internship, student job, or first job` is
+  one way in (work experience). *Frames*: `high level of X` is X with its
+  level; `Academic background in X, Y` is a degree in each; `Motivation to
+  <develop something specific>` is the development, `Motivation to learn`
+  stays (and joins Willingness to learn); `from legacy code` is context;
+  `German or another European language` is German. *Groups*: dashboards
+  built or designed are Data visualization (the user's note; `Power BI
+  dashboards` stays Power BI); `data driven` is a trait, so `analytical and
+  data driven mindset` is two; `Azure Databricks reporting` is Azure
+  Databricks. *Translation*: `Dimixing` (Italian `dimestichezza`) is
+  familiarity; Dutch items read as English by `in`/`of` get Dutch function
+  words; Polish has its own model, opus-mt-pl-en, measured 11 of 12 right
+  against 6 of 12 for the multilingual one (`Nastawienie na klienta` was
+  `Nastawienie in Klienta`, `Niezawodność` was `Insolvency`). No rule for
+  [40] `RF antenna signal propagation behavior, best practice design and
+  assessments`: the object spread over the sentence is the open-weight
+  model's case. *Measured*: 4,000 items of batch 11, 79 change; 3,000 of
+  batches 1-10, 61; every line read, six regressions found by the diff and
+  the tests and fixed before release (`Multinational Company environment`
+  read as a name, `communicate clearly with customers` kept whole, `Test
+  strategy` read as a verb, `good development practices` sharing a tail,
+  `problem-solving, and critical-thinking skills` merged, traits after
+  `with` kept whole). 775 tests, 138/138 pattern cases.
 
 ## Dictionary
 

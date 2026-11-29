@@ -572,6 +572,36 @@ alla chiave la cornice, il livello, gli anni e l'extra. Misure: 22 note su 26
 escono come scritte; Inspector sul lotto 10 dal 2,2% al 2,1%. Il lotto 11
 (offset 10000) misura la 0.4.12; ritest dei lotti 6-10 con la 0.4.12.
 
+**Regole generali → 0.4.13 (2026-11-29).** Dopo il ritest dei lotti 6-10 (piano
+a ~5%) e la lettura degli 82 errori delle revisioni 7-10 raggruppati per causa,
+il responsabile ha scelto regole per tipo e non per riga: soft skill = la parola
+del tratto sotto qualunque lode e parola-genere; coppie di soft skill in un
+pezzo = una ciascuna; titolo scritto come livello (`HBO/WO werk- en
+denkniveau`) = il titolo. Misurate fuori campione sul lotto 11, mai usato per le
+regole: 42 frasi su 4.000 cambiano, 33 su 3.000 dei lotti 1-10. Peso reale di
+quelle classi: ~1-1,5% dei requisiti; il corpo grosso resta l'oggetto sepolto
+nella cornice (chiavi di 5+ parole, ~10%), terreno del test dei modelli aperti.
+
+**Giro del lotto 11 → regole 0.4.14 (2026-11-29).** Lotto 11 (regole 0.4.12)
+giallo 4,47%. Revisione della persona: **17 sbagliate su 100**, da 20-26 dei
+lotti 7-10 — la prima discesa netta anche nella revisione umana. Le 17 lette una
+per una: la 0.4.13 non ne toccava nessuna. Richiesta del responsabile: chiudere
+quegli errori per sempre, non riga per riga. Decisioni: dashboard costruite o
+disegnate = Data visualization; `Academic background in X` = titolo in X; una
+lista di qualità dopo `with`, dietro un oggetto già detto, è un solo requisito
+(`delivering solutions with high availability, resilience, security…`), nomi
+dopo `with` restano i requisiti; `functional and regression testing` = due;
+`analytical and data driven mindset` = due; l'atteggiamento cade se l'oggetto
+dopo è concreto (`Motivation zur Entwicklung innovativer Architekturen`);
+olandese non tradotto e polacco storpiato contano come errori → parole
+funzionali olandesi e modello polacco proprio (11 su 12 contro 6 su 12 del
+multilingue). Senza regola: `RF antenna signal propagation behavior, best
+practice design and assessments`, oggetto sparso sulla frase (caso per i
+modelli aperti). Misure: 79 frasi su 4.000 del lotto 11 e 61 su 3.000 dei lotti
+1-10 cambiano, tutte lette; sei regressioni trovate dal confronto e dai test,
+corrette prima del rilascio. 775 test, 138/138 casi di pattern. Da fare: deploy
+della 0.4.14; il lotto 12 (offset 11000) misura la 0.4.14.
+
 ### Revisione umana e Curator (2026-11-17)
 
 * **Revisione di una persona**: l'unico numero che conta tutti gli errori,

@@ -52,6 +52,9 @@ MT_FIXES = [
     # rules 0.4.8: the Dutch `is een pré` (a plus) came out `is a preview` / `is a pré`
     (r"\b(is|are)\s+an?\s+(?:preview|pré|pre)\b(?!-)", r"\1 a plus"),
     (r"\b(is|are)\s+an?\s+pre-requisite\b", r"\1 a plus"),
+    # rules 0.4.14: the Italian `Dimestichezza nella` came out `Dimixing in` (review of batch 11)
+    (r"^dimixing\s+(?:in|with)\b", "familiarity with"),
+    (r"\bdimixing\b", "familiarity"),
 ]
 _MT_FIXES = [(re.compile(p, re.I), r) for p, r in MT_FIXES]
 
@@ -807,6 +810,13 @@ def _name_runs(text: str) -> list[str]:
     words = [t.strip(",.;:()[]") for t in toks]
     rest = [w for w in words[1:] if w[:1].isalpha()]
     title = len(rest) >= 2 and sum(w[:1].isupper() for w in rest) * 2 >= len(rest)
+    if title and len(words) == 3 and words[-1].islower() and words[-1] in _TECH_TAIL \
+            and all(w[:1].isupper() for w in words[:-1]) and words[0].lower() not in _GENERIC_FIRST \
+            and (_TECH_FIRST_RE.match(words[0]) or words[0] in _VENDORS or _strong_name(words[0])):
+        # `Azure Databricks reporting`: a known name, a second capital and its tail, not a
+        # heading in Title Case (rules 0.4.14, batch 11 [25]); `Multinational Company
+        # environment` is still a setting
+        title = False
     name = []
     for i, w in enumerate(words):
         cap = w[:1].isupper() and w.lower() not in LEVEL_WORDS and w not in _NOT_NAMES
@@ -1039,8 +1049,10 @@ def _review_045(core: str) -> tuple[str, str]:
         c, moved = m.group("x"), moved + [m.group("y").strip()]
     # [15] `conducting research projects using both qualitative and quantitative methodologies`
     c = re.sub(r"^conducting\s+(?=\S)", "", c, flags=re.I)
-    m = re.match(r"^(?P<x>.+?)\s+(?P<y>using\s+(?:both\s+)?[\w\s-]+?(?:methodologies|methods|approaches|techniques))$",
-                 c, re.I)
+    # (`with` too since rules 0.4.14: `analysis of big data sets with quantitative, qualitative
+    # or mixed methodologies`)
+    m = re.match(r"^(?P<x>.+?)\s+(?P<y>(?:using|with)\s+(?:both\s+)?[\w\s,/-]+?(?:methodologies|methods|approaches|"
+                 r"techniques|requirements|practices|principles|standards))$", c, re.I)
     if m and not _name_runs(m.group("y")):
         c, moved = m.group("x"), moved + [m.group("y")]
     # [70] channels after `across` are where
@@ -1108,6 +1120,12 @@ def _review_045(core: str) -> tuple[str, str]:
         if th:
             c, moved = th.group("x"), moved + [th.group("y")]
         c = re.sub(r"\s+field$", "", c, flags=re.I)
+    # `develop innovative architectures from legacy code`: where it starts from is context
+    # (rules 0.4.14, batch 11 [16])
+    fr = re.match(r"^(?P<x>.+?)\s+(?P<y>from\s+(?:legacy|existing|scratch|the\s+ground\s+up|raw|first\s+principles|"
+                  r"an?\s+(?:legacy|existing|blank))\b.*)$", c, re.I)
+    if fr and len(fr.group("x").split()) >= 2 and not _name_runs(fr.group("y")):
+        c, moved = fr.group("x"), moved + [fr.group("y")]
     m = _FOCUS_RE.match(c)
     if m and _name_runs(m.group("x")):
         c, moved = m.group("x"), moved + [m.group("y")]
@@ -1143,8 +1161,10 @@ def _review_045(core: str) -> tuple[str, str]:
         # `role within IT / Data` keeps it: `role` alone would name nothing
         c, moved = m.group("x"), moved + [m.group("y")]
     m = _GENERIC_046_RE.match(c)
-    if m and m.group("y").lower() == "concepts" and re.search(
-            r"\b(?:prove|explain|understand|learn|master|teach|test|validate|apply|develop|design|new)$", m.group("x"), re.I):
+    if m and m.group("y").lower() == "concepts" and (re.search(
+            r"\b(?:prove|explain|understand|learn|master|teach|test|validate|apply|develop|design|new)$", m.group("x"), re.I)
+            # `explain statistical concepts`: the word before is an adjective of the concepts (rules 0.4.14)
+            or atom._adjectival(m.group("x").split()[-1])):
         m = None
     if m and re.match(r"(?:server\s+environments?|landscapes?|ecosystems?)$", m.group("y"), re.I) \
             and not _name_runs(m.group("x")):
@@ -1496,6 +1516,10 @@ def decompose(text: str) -> dict:
         out["core"] = re.sub(r"^(?:working|work)\s+(?:on|with|in)\s+", "", out["core"], flags=re.I)
         out["core"] = re.sub(r"\s+(?:for|with|in|of|on|at|as|to)$", "", out["core"], flags=re.I)
         out["core"] = re.sub(r"^(?:an?\s+)?sense\s+of\s+(?=\S)", "", out["core"], flags=re.I)
+        # rules 0.4.14, batch 11 [27]: `High level of ambition and initiative` is ambition and
+        # initiative, the `High` already read as the level
+        out["core"] = re.sub(r"^(?:an?\s+)?(?:(?:high|great|strong|good|very\s+high)\s+)?(?:level|degree)\s+of\s+(?=\S)",
+                             "", out["core"], flags=re.I)
         out["core"] = re.sub(r"^(?:the\s+)?(?:field|area|domain)s?\s+of\s+(?=\S)", "", out["core"], flags=re.I)
         # batch 3, read by the inspector's `edge_preposition`: `Experience from
         # large organisations`, `working directly with customers`, `in at least
@@ -1512,7 +1536,14 @@ def decompose(text: str) -> dict:
             out["core"] = role[0]
             out["extra"] = " ".join(x for x in (out["extra"], role[1]) if x)
         out["core"] = re.sub(r"(?<=\w)\s+strengths?$", "", out["core"], flags=re.I)
-        out["core"] = re.sub(r"^(motivation)\s+(?:for|to)\s+.+$", r"\1", out["core"], flags=re.I)
+        # `Motivation to learn` stays whole; `Motivation to develop innovative architectures from
+        # legacy code` is the development (rules 0.4.14, batch 11 [16]; the attitude goes when
+        # what follows stands on its own, the user's call of 2026-11-23)
+        mm_ = re.match(r"^(?:(?:high|strong|great)\s+)?motivation\s+(?:for|to)\s+(?P<obj>.+)$", out["core"], re.I)
+        if mm_ and "," not in mm_.group("obj") and (len(mm_.group("obj").split()) >= 3 or _name_runs(mm_.group("obj"))):
+            out["core"] = mm_.group("obj")
+        elif mm_ and "," in mm_.group("obj"):
+            out["core"] = "motivation"      # a list after it: the old reading, until a better one
         # `build and manage a sales pipeline`: verbs that share one object are
         # one ask (2026-10-29), and the object is what is asked
         out["core"] = re.sub(r"^[a-z]+\s+(?:and|&|or)\s+[a-z]+\s+(?:an?|the)\s+(?=\S)", "", out["core"])
@@ -1807,7 +1838,8 @@ _MERGES = [(re.compile(p), name) for p, name in [
     (r"complex(?:\s+software)?\s+system", "Complex software systems"),
     (r"take\s+initiative|high\s+level\s+of\s+initiative|self\s+initiative|initiative", "Initiative"),
     (r"proactive(?:\s+mindset)?", "Proactive"),
-    (r"willingness\s+to\s+learn(?:\s+new\s+technologie)?", "Willingness to learn"),
+    (r"(?:willingness|motivation|desire|eagerness)\s+to\s+learn(?:\s+new\s+(?:technologie|thing|skill))?",
+     "Willingness to learn"),
     (r"(?:learn\s+quickly|quickly\s+learn)(?:\s+new\s+technologie)?", "Learn quickly"),
     (r"curiosity(?:\s+for\s+new\s+technologie)?", "Curiosity"),
     (r"fun\s+with\s+teamwork", "teamwork"),
@@ -1830,6 +1862,11 @@ _MERGES = [(re.compile(p), name) for p, name in [
     (r"product\s+manage(?:r|ment)", "Product management"),
     (r"collaborat(?:e|ing)\s+with\s+(?:multiple|business|key|senior|internal)\s+stakeholder|"
      r"stakeholder\s+management", "Stakeholder management"),
+    # rules 0.4.14, batch 11 [3]: dashboards, built or designed, are data visualization (the
+    # user's note); a named tool in front stays the tool (`Power BI dashboards` is Power BI)
+    (r"(?:(?:build(?:ing)?|creat(?:e|ing|ion\s+of)|develop(?:ing|ment\s+of)?|design(?:ing)?|maintain(?:ing)?|"
+     r"configur(?:e|ing))\s+)?(?:custom\s+)?(?:(?:reporting|bi|interactive|data|management|kpi|analytics?)\s+)?"
+     r"dashboards?(?:\s+(?:creation|development|design|building|configuration))?|dashboarding", "Data visualization"),
 ]]
 # the field of a degree, its full name (C, 2026-11-26)
 _FIELD_NAMES = {"ai": "Artificial Intelligence", "ict": "Information Technology", "it": "Information Technology",
@@ -1866,6 +1903,8 @@ _TRAITS = [(re.compile(p), name) for p, name in [
     (r"time\s+management", "time management"),
     (r"curio(?:us|sity)", "Curiosity"),
     (r"detail(?:ed)?\s+orient(?:ed|ation)", "Detail oriented"),
+    # rules 0.4.14, batch 11 [94]: `analytical and data driven mindset` is two
+    (r"data\s*driven(?:\s+decision\s+making)?", "Data driven"),
 ]]
 
 

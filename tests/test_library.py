@@ -67,7 +67,7 @@ def test_batch_decides_the_language_as_the_library_does():
                "精通 C++/Python，熟悉 Linux", "Minimum 1 év mérnöki tapasztalat"]
     got = [c if isinstance(c, str) else None for c in tm.item_languages([{"must_have": posting}]).code]
     assert got == [tr.item_code(it, posting) for it in posting]
-    assert got[3] == "mul"
+    assert got[3] == "pl"      # `mul` until rules 0.4.14: Polish has its own model now
 
 
 @pytest.mark.parametrize("item, posting, code", [

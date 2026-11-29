@@ -40,7 +40,11 @@ EXTRA_MODEL_FOR = {"zh": "opus-mt-zh-en", "mul": "opus-mt-mul-en",
                    # rules 0.4.3, from batch 2: Danish went through the Swedish
                    # model (`afdække needs og omsætte them`), Finnish and some
                    # Czech were kept as written. Each now has its own model.
-                   "da": "opus-mt-da-en", "fi": "opus-mt-fi-en", "cs": "opus-mt-cs-en"}
+                   "da": "opus-mt-da-en", "fi": "opus-mt-fi-en", "cs": "opus-mt-cs-en",
+                   # rules 0.4.14, from batch 11: the multilingual model read `Nastawienie na
+                   # klienta` as `Nastawienie in Klienta` and `Niezawodność` as `Insolvency`.
+                   # Measured on twelve Polish requirements: pl-en right on eleven, mul-en on six.
+                   "pl": "opus-mt-pl-en"}
 # Words of the languages the word lists of `karimi.language` do not hold (they
 # serve the analysis too, so they stay as they are). Two hits, one of them a
 # word of four letters or more: `a` and `na` alone are not Czech.
@@ -69,7 +73,20 @@ _EXTRA_MARKERS = {
            "grado", "universitario", "estudios", "afines", "formación", "riesgos", "asociados", "factibilidad",
            "soluciones", "principios", "políticas", "analítica", "producto", "excelente", "medición", "como"},
     "nl": {"werk", "denkniveau", "opleiding", "richting", "vergelijkbare", "bijvoorbeeld", "afgeronde", "minimaal",
-           "jaar", "ervaring", "kennis", "technische", "bedrijfskunde", "informatica", "volgt", "een"},
+           "jaar", "ervaring", "kennis", "technische", "bedrijfskunde", "informatica", "volgt", "een",
+           # rules 0.4.14, batch 11: `Vermogen om technische onderwerpen te begrijpen en deze om te
+           # zetten in duidelijke vereisten of documentatie` was read as English (`in`, `of`) and
+           # went to no model. The function words Dutch does not share with English.
+           "om", "te", "deze", "dit", "zowel", "kunnen", "worden", "hebben", "onze", "jouw", "sterk", "goed",
+           "graag", "zelfstandig", "vermogen", "begrijpen", "vereisten", "documentatie", "onderwerpen",
+           "duidelijke", "omzetten", "zetten", "affiniteit", "werkervaring", "vaardigheid", "inzicht", "begrip"},
+    # rules 0.4.14: Polish, read by its words where its letters do not show (`Nastawienie na klienta`)
+    "pl": {"w", "oraz", "lub", "znajomość", "doświadczenie", "umiejętność", "umiejętności", "języka", "angielskiego",
+           "bardzo", "dobra", "dobre", "zespole", "pracy", "praca", "wiedza", "lat", "nastawienie", "obsługi",
+           "systemów", "programowania", "technologii", "narzędzi", "środowisku", "komunikatywność", "samodzielność",
+           "zaangażowanie", "chęć", "rozwoju", "mile", "widziana", "widziane", "dodatkowym", "atutem", "będzie",
+           "wykształcenie", "wyższe", "techniczne", "znasz", "rozwiązanie", "rozwiązań", "poziomie", "zakresie",
+           "zdolność", "gotowość", "znajomości", "doświadczenia", "projektach", "zespołu", "klientem"},
     "mul": {"poznavanje", "iskustvo", "znanje", "ili", "spremnost", "okruženju", "radu", "rada"},
 }
 # a code here -> the CODE name it stands for, when it is one of the seven
@@ -88,7 +105,7 @@ def extra_hits(text: str) -> tuple[str | None, int]:
 
 
 def extra_code(text: str) -> str | None:
-    """`da`, `fi`, `cs`, `mul` or a code of the seven, from the words alone, or None (rules 0.4.3)."""
+    """`da`, `fi`, `cs`, `pl`, `mul` or a code of the seven, from the words alone, or None (rules 0.4.3)."""
     code = extra_hits(text)[0]
     return CODE.get(_EXTRA_AS[code]) if code in _EXTRA_AS else code
 _KANA_RE = re.compile(r"[぀-ヿ]")

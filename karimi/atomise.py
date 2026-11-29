@@ -637,6 +637,20 @@ def _distribute_shared_head(items: list[str]) -> list[str]:
         if _use_pos() and SALES_PATTERNS and _owns_head(item):
             out.append(item)
             continue
+        first = item.split()[0]
+        bare_verb = first.lower() in _VERBS or bool(re.fullmatch(_BASE_VERBS, first, re.I))
+        # a gerund clause beside a gerund clause (`experience analyzing X and building Y`): the
+        # prior item carries a gerund of its own, so this one is not its object
+        parallel_gerund = first.lower().endswith("ing") and _verb(first) \
+            and any(w.lower().endswith("ing") and _verb(w) for w in out[-1].split()[:-1])
+        if config.SPLIT_REPAIRS and len(item.split()) >= 2 and (bare_verb or parallel_gerund):
+            # rules 0.4.14, batch 11 [61] [70]: an item that opens with its own verb and
+            # carries an object is complete (`respond to user queries, and deliver dedicated
+            # studies`; `analyzing text data and building models`); it takes no neighbour's
+            # head. The verb lists only, not the tagger: `load balancing`, `operating systems`,
+            # `restore testing` are nouns that still take `knowledge of`.
+            out.append(item)
+            continue
         head = ""
         for prior in reversed(out):
             preps = [x for x in PREP_RE.finditer(prior) if not _quantity_prep(prior, x)]
@@ -1498,6 +1512,38 @@ _NAME_NOUN_PAIR_RE = re.compile(
     r"(?-i:\b(?:[A-Z]{2,}[\w.+#/-]*|[A-Z][a-z]+[A-Z][\w]*))\s+(?P<a>[a-z]+s)\s+(?:and|&)\s+(?P<b>[a-z]+s)\s*\.?$")
 
 
+def _object_of(before: str) -> str:
+    """What `before` asks once its frame is gone: `Experience delivering solutions` -> `delivering
+    solutions`, `Deep expertise in analysis of big data sets` -> `analysis of big data sets`,
+    `Experience` -> ``. The frame ends at its last governing word (`experience in`, `ability to`,
+    `experience working`)."""
+    b = _unmasked(before).strip()
+    m = re.match(r"^(?:(?:[\w-]+\s+){0,3}?(?:experience|expertise|knowledge|proficiency|familiarity|background|"
+                 r"skills?|understanding|track\s+record|exposure|comfort|confidence|ability|able|capable)\s+"
+                 r"(?:(?:in|with|of|on|at|to|working|using|applying)\s+)*)?(?P<obj>.*)$", b, re.I)
+    obj = (m.group("obj") if m else b).strip()
+    if obj.lower() == b.lower() and re.match(r"^(?:[\w-]+\s+){0,2}(?:experience|expertise|knowledge|proficiency|"
+                                             r"familiarity|background|skills?|understanding|exposure)$", b, re.I):
+        return ""
+    return obj
+
+
+def _owns_object(before: str) -> bool:
+    """`before` already names what is asked: two words or more after its frame, or a verb with
+    its object (`Experience delivering solutions`); not `Experience`, `Experience working`,
+    `Ability to work` (rules 0.4.14)."""
+    obj = _object_of(before)
+    words = obj.split()
+    if len(words) < 2:
+        return False
+    # a frame noun or a bare verb at the end still waits for its object, and so does a verb
+    # with an adverb (`communicate clearly with customers`, P2): the object is a noun
+    if re.search(r"\b(?:experience|expertise|knowledge|proficiency|familiarity|background|skills?|work|"
+                 r"working|dealing|interacting|collaborating|engaging|communicating)$", obj, re.I):
+        return False
+    return pos.tag(words[-1])[0] == "NOUN"
+
+
 def _context_list(before: str, trigger: str, rest: str) -> bool:
     """A list after the object is already said is where or with whom, one requirement (rules 0.4.8,
     batch 6): `stakeholder management skills across IT, Finance, Legal` was four requirements,
@@ -1547,6 +1593,27 @@ def _split_list(s: str) -> list[str]:
                 return [clean(eased)] + areas
             if trig in ("in", "for") and not SPLIT_RE.search(before) and _context_list(before, trig, rest):
                 return [s]
+            if trig == "with" and len(areas) >= 2 and not SPLIT_RE.search(before) and _owns_object(before) \
+                    and ":" not in rest and not INTRODUCER_RE_V2.search(rest) \
+                    and not any(re.search(r"\b(?:skills?|abilities|capabilities|competenc(?:e|ie)s|experience|"
+                                          r"knowledge|expertise)$", a, re.I) for a in areas):
+                # rules 0.4.14, batch 11 [53] [87]: `delivering solutions with high availability,
+                # resilience, security and performance requirements`, `analysis of big data sets
+                # with quantitative, qualitative or mixed methodologies`. After an object of its own,
+                # a list of common nouns behind `with` says how: one requirement. Names behind
+                # `with` are the asks, the object their context (`building APIs with Flask, Django
+                # or FastAPI`); a mix is split as before.
+                from . import normalise_req as _nr     # it imports this module
+                plain = [a for a in areas if not re.search(r"[A-Z0-9]", _unmasked(a))]
+                named = [a for a in areas if _nr._name_runs(_unmasked(a))]
+                obj = _object_of(before)
+                if len(plain) == len(areas) and not (_nr.soft_hit(obj) or _nr.soft_hit(_unmasked(before))):
+                    # (traits after a trait are still one each: `Team spirit with reliability, honesty`)
+                    return [s]
+                if len(named) == len(areas) and re.match(r"^\w+ing\b", obj):
+                    # only after a verb and its object; `communicative skills for collaboration
+                    # with Architects and Product Owners` keeps the skill
+                    return [clean(f"{a} ({obj})") for a in areas]
         m = _DEG_WITH_EXP_RE.match(s)
         if m:
             # `Bachelor's degree in IT with Financial systems experience
@@ -2818,9 +2885,14 @@ def _expand_name_slash(atom: str) -> list[str]:
 
 
 _TAILS = (r"problems|issues|systems|applications|solutions|requirements|projects|tools|platforms|services|devices|"
-          r"products|architectures|infrastructures?|networks|components|interfaces|databases|processes")
+          r"products|architectures|infrastructures?|networks|components|interfaces|databases|processes|"
+          # rules 0.4.14, batch 11 [15]: `functional and regression testing` is two kinds of testing,
+          # as `hardware and software problems` are two kinds of problem
+          r"testing|development|design|analysis|engineering|programming|automation|modell?ing")
 _SHARE_TAIL_RE = re.compile(rf"(?P<prev>\b[\w-]+\s+|^)(?P<a>[a-z][\w-]*)\s+(?P<c>and|or)\s+(?P<b>[a-z][\w-]*)\s+"
-                            rf"(?P<t>{_TAILS})\b")
+                            # the tail closes the phrase: `good development practices` shares nothing (0.4.14)
+                            rf"(?P<t>{_TAILS})\b(?=\s*$|\s*[,.;:)]|\s+(?:and|or|in|with|for|of|on|at|to|into|from|"
+                            r"across|through|using|via|within|under|between|by|as)\b)")
 
 
 def _share_tail(s: str) -> str:
@@ -2898,6 +2970,64 @@ def _review_0412(s: str) -> str:
 
 
 _DEG_WORDS_0413 = r"(?:HBO\s*/\s*WO|WO\s*/\s*HBO|HBO|WO|MBO|MSc|BSc|Bachelor['’]?s?|Master['’]?s?)"
+
+# Rules 0.4.14, the user's review of batch 11 (17 of 100 wrong), one rule per kind.
+# `in one of these fields`: it points at the items before it, so here it says nothing
+_ANAPHORA_RE = re.compile(
+    r"\s+(?:in|from|within|of)\s+(?:(?:one|any|some|all|each)\s+of\s+)?(?:these|those|the\s+above(?:-mentioned)?|"
+    r"the\s+aforementioned|the\s+said|said|such)\s+(?:fields?|areas?|domains?|topics?|technologies|tools|roles?|"
+    r"subjects?|disciplines?)\b", re.I)
+# the ways experience is gained: alternatives of one kind, one requirement with the ways aside
+_ROUTE_0414 = (r"(?:an?\s+)?(?:internships?|student\s+jobs?|first\s+jobs?|working\s+student(?:\s+(?:positions?|jobs?))?|"
+               r"apprenticeships?|traineeships?|(?:(?:bachelor|master)['’]?s?\s+)?thes[ie]s|(?:side|personal|hobby|"
+               r"university|academic|own|private)\s+projects?|previous\s+(?:roles?|jobs?|positions?|employment)|"
+               r"volunteering|part-time\s+jobs?|studies|coursework|open[- ]source\s+contributions?|hackathons?)")
+_ROUTES_LIST_RE = re.compile(
+    rf"^(?P<pre>.+?)\s+(?:gained\s+|acquired\s+|obtained\s+)?(?:through|via|from|during)\s+"
+    rf"(?P<list>{_ROUTE_0414}(?:\s*,\s*(?:(?:or|and|and/or)\s+)?{_ROUTE_0414})*(?:\s*,?\s+(?:or|and|and/or)\s+{_ROUTE_0414})?)"
+    r"\s*\.?$", re.I)
+_FRAME_ONLY_RE = re.compile(
+    r"^(?:(?:first|initial|some|prior|previous|practical|relevant|professional|work|hands-on|initial)\s+)*"
+    r"(?:experience|exposure|background)$", re.I)
+# `..., with the ability to X, Y and Z`: a second ask after the first one is complete
+_WITH_ABILITY_RE = re.compile(
+    r"^(?P<a>.+?\b(?:skills?|experience|knowledge|expertise|background|mindset|attitude|proficiency))\s*,\s*"
+    r"(?:and\s+|along\s+)?with\s+(?:the\s+|an?\s+)?(?P<b>(?:(?:proven|demonstrated|strong)\s+)?abilit(?:y|ies)\s+to\s+.+)$",
+    re.I)
+_SOFT_ONE_WORD = (r"communication|interpersonal|leadership|organi[sz]ational|presentation|analytical|problem[- ]solving|"
+                  r"negotiation|facilitation|coaching|mentoring|networking|collaboration|teamwork")
+_PRAISE_0414 = r"(?:strong|good|very\s+good|excellent|solid|proven|demonstrated|outstanding|exceptional)"
+
+
+def _review_0414(s: str) -> str:
+    """The user's review of batch 11, in the segment before it is split (rules 0.4.14)."""
+    # [46] `Experience in one of these fields through an internship, student job, or first job`
+    s = _ANAPHORA_RE.sub("", s)
+    # [50] `German or another European language is a strong plus`: the language named is the
+    # ask; the open alternative says nothing a count can use
+    s = re.sub(rf"\b({_LANGS_0412})\s*,?\s+or\s+(?:any\s+|an)?other\s+(?:(?:european|foreign|additional|second|major|"
+               rf"relevant|modern|local)\s+)?languages?\s*,?(?=\s)", r"\1", s, flags=re.I)
+    # [68] `high-ambiguity, high-velocity environments`: hyphenated modifiers in a row describe
+    # the one noun after them
+    # (not before a kind-word: `problem-solving, and critical-thinking skills` is a list of skills)
+    s = re.sub(r"\b([a-z]+-[a-z]+)\s*,\s*(?:and\s+)?(?=[a-z]+-[a-z]+\s+(?!(?:and|or|as|to|in|of|with|for|skills|"
+               r"abilities|capabilities|competencies|competences|mindsets)\b)[a-z]+s\b)", r"\1 ", s)
+    # [70] `School and/or work experience analyzing ...`: where the experience was gained is no ask
+    s = re.sub(r"\b(?:school|academic|university|professional|work|practical|industry|previous|prior)\s+(?:and/or|or|and)\s+"
+               r"(?:school|academic|university|professional|work|practical|industry)\s+experience\b", "experience", s,
+               flags=re.I)
+    # [70] `text and/or numerical data`: two kinds of one object are that object
+    s = re.sub(r"\b([a-z]+)\s+and/or\s+([a-z]+)\s+(data|documents|content|sources|files|records|datasets|inputs)\b",
+               r"\1/\2 \3", s)
+    # [82] `Academic background in Cheminformatics, Chemistry, ...`: a degree in each
+    s = re.sub(r"^(?:an?\s+)?(?:academic|educational|university|scientific)\s+background\s+in\s+", "Degree in ", s,
+               flags=re.I)
+    # [61] `Strong communication and operational support skills`: one per skill, as the mirror
+    # rule of batch 8 ([96]) does for `business analysis and communication skills`
+    s = re.sub(rf"^((?:{_PRAISE_0414}\s+)?)({_SOFT_ONE_WORD})\s+and\s+"
+               rf"(?!(?:{_PRAISE_0414}|written|verbal|oral|spoken|very)\b)([a-z]+\s+[a-z]+)\s+(skills|abilities|capabilities)\b",
+               r"\1\2 \4; \1\3 \4", s, flags=re.I)
+    return s
 
 _TRAIT_LIST_RE = re.compile(
     r"^(?P<pre>(?i:(?:very|highly)\s+)?(?i:strong|excellent|good|great|outstanding|exceptional|solid|proven|"
@@ -3000,6 +3130,23 @@ def _review_045_split(segment: str) -> list[str] | None:
                 r"migration|management|operations)\s*\.?$", s, re.I) and "," not in s \
             and len(re.findall(r"\s(?:and|or|&)\s", s)) == 1:
         return [s]
+    # rules 0.4.14, batch 11 [61]: `Strong communication and operational support skills, with
+    # the ability to explain statistical concepts, respond to user queries, and deliver
+    # dedicated studies`: the skills, then the abilities, each split on its own
+    m = _WITH_ABILITY_RE.match(s)
+    if m:
+        return _atomise(clean(m.group("a"))) + _atomise(clean(m.group("b")))
+    # rules 0.4.14, batch 11 [46]: `Experience through an internship, student job, or first
+    # job` (once `in one of these fields` is gone): the ways in are alternatives of one kind,
+    # one requirement, the ways kept aside; a bare frame is work experience
+    m = _ROUTES_LIST_RE.match(_ANAPHORA_RE.sub("", s))
+    if m and not _DEG_ANY_RE.search(m.group("pre")) and "," not in m.group("pre") \
+            and not re.search(r"\b(?:shown|demonstrated|proven|evidenced|gained|acquired|obtained|ideally|preferably)$",
+                              m.group("pre"), re.I):
+        pre = clean(m.group("pre"))
+        pre = "Work experience" if _FRAME_ONLY_RE.match(pre) else pre
+        ways = re.sub(r"\b(?:an?|the)\s+", "", m.group("list").strip(), flags=re.I)
+        return [clean(f"{pre} ({ways})")]
     # batch 8: `About 5 years as a Product Owner, with a solid experience of eCommerce`:
     # the second frame is a requirement of its own (13 rows)
     m = _WITH_FRAME_TAIL_RE.match(s)
@@ -3139,6 +3286,7 @@ def _review_045_rewrite(segment: str) -> str:
     # `preferably a completed IT training`: the field is IT
     s = re.sub(rf"\b({_DEG_WORDS_0413}\+?)\s+degree\s+in\s+(?:an?\s+)?(?:completed\s+|finished\s+)?([\w-]+)\s+"
                r"(?:training|education|studies)\b", r"\1 degree in \2", s, flags=re.I)
+    s = _review_0414(s)
     # [10] `Subject matter expertise in AML and compliance`
     s = re.sub(r"\bsubject[- ]matter\s+(?=expert)", "", s, flags=re.I)
     # [81] `passed test of RWTH Aachen`: the name
