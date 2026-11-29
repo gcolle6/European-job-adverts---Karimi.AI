@@ -2665,6 +2665,7 @@ def _atomise_once(segment: str) -> list[str]:
         atoms = [b for a in atoms for b in _expand_name_slash(a)]
         atoms = [b for a in atoms for b in _single_example(a)]
         atoms = [b for a in atoms for b in ((_verb_split(a) if not _atom_has_name(a) else None) or [a])]
+        atoms = [b for a in atoms for b in _trait_list(a)]
     if config.SPLIT_REPAIRS and len(atoms) > 1:
         # The bracket path abstains on a head that is itself a list, so the
         # list is split here — and its last piece still carries the bracket:
@@ -2896,6 +2897,41 @@ def _review_0412(s: str) -> str:
     return s
 
 
+_DEG_WORDS_0413 = r"(?:HBO\s*/\s*WO|WO\s*/\s*HBO|HBO|WO|MBO|MSc|BSc|Bachelor['’]?s?|Master['’]?s?)"
+
+_TRAIT_LIST_RE = re.compile(
+    r"^(?P<pre>(?i:(?:very|highly)\s+)?(?i:strong|excellent|good|great|outstanding|exceptional|solid|proven|"
+    r"effective|demonstrated)\s+)?(?P<body>[A-Za-z][\w\s,&-]*?)"
+    r"(?P<tail>\s+(?:skills?|mindset|abilities|capabilities|attitude|thinking))?\s*\.?$")
+
+
+def _trait_list(atom: str) -> list[str]:
+    """`analytical and problem-solving skills`, `communication and collaboration`: soft skills
+    joined in one atom, one requirement each (rules 0.4.13, one general rule for the trait
+    pairs of the reviews). Every part, with the shared kind-word, must be a soft skill or
+    a group of its own (`stakeholder management`); one part that is not keeps the atom whole."""
+    from . import normalise_req as _nr     # it imports this module
+    m = _TRAIT_LIST_RE.match(atom.strip())
+    if not m or not re.search(r",|\s&\s|\sand\s", m.group("body")):
+        return [atom]
+    parts = [p.strip() for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*", m.group("body")) if p.strip()]
+    if len(parts) < 2 or any(len(p.split()) > 3 for p in parts):
+        return [atom]
+    tail, pre = m.group("tail") or "", m.group("pre") or ""
+    out, groups = [], []
+    for p in parts:
+        g = _nr.soft_hit(p + tail)
+        if g:
+            out.append(pre + p + tail)
+        else:
+            g = _nr.soft_hit(p)
+            if not g:
+                return [atom]
+            out.append(pre + p)
+        groups.append(g.casefold())
+    return out if len(set(groups)) == len(groups) else [atom]
+
+
 def _single_example(atom: str) -> list[str]:
     """`GPU acceleration technologies (e.g., NVIDIA CUDA)`: one named example after `e.g.` is a
     requirement beside its category (the user's review of batch 9, [49]); a list of names
@@ -3089,6 +3125,20 @@ def _review_045_rewrite(segment: str) -> str:
     # financial services`)
     s = _share_tail(s)
     s = _review_0412(s)
+    # rules 0.4.13, one rule for the degree written as a level (batch 11, 23 rows): `HBO/WO
+    # working and thinking level`, `Hbo/wo level of work and thinking`, `MSc level education`,
+    # `a HBO/WO-level working and thinking capability in X` are the degree
+    s = re.sub(rf"\b(?:an?\s+)?({_DEG_WORDS_0413})[\s-]*(?:level\s+)?(?:-?level\s+)?"
+               r"(?:education|studies|work(?:ing)?\s+and\s+thinking(?:\s+(?:level|capability|capacity|ability))?|"
+               r"(?:level\s+)?of\s+work(?:ing)?\s+and\s+thinking)\b",
+               r"\1 degree", s, flags=re.I)
+    s = re.sub(rf"\b({_DEG_WORDS_0413})\s+degree\s+level\b", r"\1 degree", s, flags=re.I)
+    # `HBO degree, preferably civil engineering or water engineering`: the fields
+    s = re.sub(rf"\b({_DEG_WORDS_0413})\s+degree(?:\s*,\s*(?:preferably|ideally)|\s+towards)\s+(?:in\s+)?(?!with\b)",
+               r"\1 degree in ", s, flags=re.I)
+    # `preferably a completed IT training`: the field is IT
+    s = re.sub(rf"\b({_DEG_WORDS_0413}\+?)\s+degree\s+in\s+(?:an?\s+)?(?:completed\s+|finished\s+)?([\w-]+)\s+"
+               r"(?:training|education|studies)\b", r"\1 degree in \2", s, flags=re.I)
     # [10] `Subject matter expertise in AML and compliance`
     s = re.sub(r"\bsubject[- ]matter\s+(?=expert)", "", s, flags=re.I)
     # [81] `passed test of RWTH Aachen`: the name
@@ -3530,6 +3580,8 @@ def route(segment: str) -> tuple[list[str], str]:
     pieces = atomise(segment)
     if config.SPLIT_REPAIRS:
         pieces = [b for a in pieces for b in _expand_name_slash(a)]
+        # the early routes (`_distribute_skill_tail`) return before the post-passes
+        pieces = [b for a in pieces for b in _trait_list(a)]
     if config.SPLIT_REPAIRS and not pieces and clean(segment):
         # Nothing survived the filters, so the item itself is the requirement.
         pieces = [clean(segment)]

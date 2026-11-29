@@ -1836,13 +1836,66 @@ _FIELD_NAMES = {"ai": "Artificial Intelligence", "ict": "Information Technology"
                 "electronics": "Electronic Engineering"}
 
 
-def soft_group(core: str) -> str:
-    """The group's one name for a soft skill written another way, else the core."""
+# Rules 0.4.13, one general rule instead of one per review row (the user, 2026-11-29):
+# a soft skill is its trait word, whatever praise stands in front (`Exemplary`,
+# `Effective`) and whatever kind-word behind (`skills`, `mindset`, `attitude`). Both
+# are peeled, then the rest must BE the trait, whole: `inter-process communication`,
+# `communication protocols` and `ownership of tasks` are left alone.
+_PRAISE_RE = re.compile(
+    r"^(?:(?:very|highly|extremely|really|truly|exceptionally|particularly)\s+)?"
+    r"(?:strong|excellent|good|great|outstanding|exceptional|exemplary|solid|proven|demonstrated|sharp|keen|high|"
+    r"superb|remarkable|effective|natural|real|genuine|sound|above\s+average|outstanding|impeccable|"
+    r"a|an|the)\s+")
+_TRAIT_TAIL_RE = re.compile(
+    r"\s+(?:skill|mindset|mentality|attitude|approach|spirit|capability|capabilitie|ability|abilitie|competence|"
+    r"competencie|profile|nature|sense|personality|orientation)$")
+_TRAITS = [(re.compile(p), name) for p, name in [
+    (r"independen(?:t|ce|tly)|autonom(?:y|ous|ously)|self\s+reliant|self\s+reliance", "autonomy"),
+    (r"team\s*(?:work|player|spirit|orient(?:ed|ation)|minded)|teamwork|collaborat(?:ion|ive)|cooperat(?:ion|ive)",
+     "teamwork"),
+    (r"analytical(?:ly\s+minded)?|analytic\s+thinking", "analytical skills"),
+    (r"adapt(?:able|ability|ive|iveness)", "adaptability"),
+    (r"problem\s+solv(?:ing|er)", "problem solving"),
+    (r"communicat(?:ion|ive|or)|communicate\s+effectively", "communication"),
+    (r"(?:take\s+)?ownership", "ownership"),
+    (r"proactiv(?:e|ity|eness)", "Proactive"),
+    (r"flexib(?:le|ility)", "flexibility"),
+    (r"reliab(?:le|ility)", "reliability"),
+    (r"creativ(?:e|ity)", "creativity"),
+    (r"resilien(?:t|ce)", "resilience"),
+    (r"time\s+management", "time management"),
+    (r"curio(?:us|sity)", "Curiosity"),
+    (r"detail(?:ed)?\s+orient(?:ed|ation)", "Detail oriented"),
+]]
+
+
+def trait_group(core: str) -> str | None:
+    """The group of a soft skill under its praise and kind-word, else None (rules 0.4.13)."""
+    c = canon(core)
+    for _ in range(3):
+        c2 = _PRAISE_RE.sub("", c)
+        if c2 == c:
+            break
+        c = c2
+    c = _TRAIT_TAIL_RE.sub("", c)
+    for rx, name in _TRAITS:
+        if rx.fullmatch(c):
+            return name
+    return None
+
+
+def soft_hit(core: str) -> str | None:
+    """The group's one name when the core is a soft skill or a merged requirement, else None."""
     c = canon(core)
     for rx, name in _SOFT_GROUPS + _MERGES:
         if rx.fullmatch(c):
             return name
-    return core
+    return trait_group(core)
+
+
+def soft_group(core: str) -> str:
+    """The group's one name for a soft skill written another way, else the core."""
+    return soft_hit(core) or core
 
 
 # Cores that name nothing once the frame and level are out: debris of a split.

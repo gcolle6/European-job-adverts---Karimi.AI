@@ -122,7 +122,7 @@ def test_controls_stay(item, keys):
     ("Good programming knowledge in Python", ["Python"]),
     ("Highly organized with the ability to manage multiple requests",
      ["organized", "manage multiple requests"]),  # `Highly` is the level column
-    ("Curious, open-minded, eager to learn", ["Curious", "open-minded", "eager to learn"]),
+    ("Curious, open-minded, eager to learn", ["Curiosity", "open-minded", "eager to learn"]),  # rules 0.4.13: the trait word is the group
     ("3 years or more of experience in Java", ["Java"]),
     ("Ability to build and manage a sales pipeline", ["build a sales pipeline", "manage a sales pipeline"]),  # changed 2026-11-23: verbs kept, one per verb (the user's review of batch 6)
     ("Experience in Java is given priority", ["Java"]),

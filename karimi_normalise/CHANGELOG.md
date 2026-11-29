@@ -647,6 +647,25 @@ Format: version · date · what changed · how it was measured.
   of the 74 right, 1 changes (an empty key written as ''). Batch 10 processed
   again: inspector 2.2% -> 2.1%. 3,000 random items of batches 1-10: 59 change,
   all read; the regressions found were fixed.
+- **0.4.13** · 2026-11-29 · general rules instead of one per review row (the
+  user, after the retest of batches 6-10 showed a floor at ~5% and 68 of the
+  82 wrong rows of reviews 7-10 already fixed one by one). *Soft skills*: a
+  trait is its word under any praise in front and any kind-word behind
+  (`Exemplary ... skills`, `ownership mindset`, `Proactive attitude`,
+  `communicative`, `effective communicator`), matched whole, so
+  `inter-process communication` and `ownership of tasks` stay
+  (`normalise_req.trait_group`); soft skills joined in one atom are one
+  requirement each when every part is one (`analytical and problem-solving
+  mindset`, `Reliable and independent working methods`; `atomise._trait_list`).
+  *Degrees*: a degree written as a level is the degree (`HBO/WO working and
+  thinking level`, `MSc level education`, `werk- en denkniveau`), and
+  `, preferably X` or `towards X` after it is its field. *Measured out of
+  sample*: batch 11 (never used for rules), 4,000 items: 42 change; 3,000
+  items of batches 1-10: 33; all read, one regression found and fixed
+  (`a completed IT training`). Sizes on batch 11 before the change: soft
+  skills ungrouped ~1% of requirements, degrees ~0.2%, names lost ~0.5% of
+  items; keys of 5+ words ~10% (the object buried in its frame: not a rule's
+  job, kept for the open-weight model test).
 
 ## Dictionary
 

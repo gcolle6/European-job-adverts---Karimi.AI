@@ -18,8 +18,8 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
-RULES_VERSION = "0.4.12"
-RULES_FINGERPRINT = "f64512c9e04281c7"
+RULES_VERSION = "0.4.13"
+RULES_FINGERPRINT = "11df7cbaa46345e8"
 
 ROOT = Path(__file__).resolve().parents[1]
 # Every file whose change can change an output. `config.py` holds analysis

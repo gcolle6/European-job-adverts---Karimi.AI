@@ -66,7 +66,7 @@ def _keys(item: str) -> list[str]:
     ('Extensive knowledge and experience of ensuring compliance with regulatory and organisational policy',
      ['compliance']),
     ('Accurate and reliable work',
-     ['Accurate', 'reliable']),
+     ['Accurate', 'reliability']),  # rules 0.4.13: one general rule per soft skill
     ('Experience solving hardware and software problems',
      ['solving hardware problems', 'solving software problems']),
     ('Strong SQL skills on DB2 for i and Microsoft SQL Server',
