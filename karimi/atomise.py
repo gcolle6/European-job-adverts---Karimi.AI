@@ -1591,6 +1591,13 @@ def _split_list(s: str) -> list[str]:
             if len(areas) >= 2 and (eased != before or trig in ("across", "within")) \
                     and _context_list(eased, "across", rest):
                 return [clean(eased)] + areas
+            if len(areas) >= 2 and eased != before:
+                # rules 0.4.15, batch 12 [33]: `Excellent team spirit and ease in working with IT
+                # and trade partners`: the trait is one requirement, the areas the others, as
+                # `interpersonal skills and ease working with Business, IT` (batch 6)
+                from . import normalise_req as _nr     # it imports this module
+                if _nr.soft_hit(clean(eased)) or _nr.trait_group(clean(eased)):
+                    return [clean(eased)] + areas
             if trig in ("in", "for") and not SPLIT_RE.search(before) and _context_list(before, trig, rest):
                 return [s]
             if trig == "with" and len(areas) >= 2 and not SPLIT_RE.search(before) and _owns_object(before) \
@@ -3027,12 +3034,59 @@ def _review_0414(s: str) -> str:
     s = re.sub(rf"^((?:{_PRAISE_0414}\s+)?)({_SOFT_ONE_WORD})\s+and\s+"
                rf"(?!(?:{_PRAISE_0414}|written|verbal|oral|spoken|very)\b)([a-z]+\s+[a-z]+)\s+(skills|abilities|capabilities)\b",
                r"\1\2 \4; \1\3 \4", s, flags=re.I)
+    return _review_0415(s)
+
+
+# Rules 0.4.15, the user's review of batch 12 (6 of 100 wrong), one rule per kind.
+_PRAISE_LIST_0415 = (r"(?:strong|proven|solid|deep|extensive|excellent|demonstrated|demonstrable|good|very\s+good|"
+                     r"hands-on|practical|in-depth|thorough|sound|broad|significant|substantial)")
+_SCHOOLS_0415 = (r"(?:an?\s+|the\s+)?(?:universit(?:y|ies)(?:\s+of\s+applied\s+sciences)?|technical\s+universit(?:y|ies)|"
+                 r"colleges?|business\s+schools?|engineering\s+schools?|hochschulen?|polytechnics?|academ(?:y|ies))")
+
+
+def _review_0415(s: str) -> str:
+    """The user's review of batch 12, in the segment before it is split (rules 0.4.15)."""
+    # [78] `Strong, proven frontend expertise in ...`: praise in a row is one run of praise,
+    # so the frame after it is still the frame (a comma in front stopped the verb rule)
+    # (two words of intensity say one level: the second goes, `Solid, proven experience` is
+    # `Solid experience`; a word of kind stays, `Strong, hands-on` is `Strong hands-on`)
+    _pure = r"(?:strong|proven|solid|deep|extensive|excellent|demonstrated|demonstrable|good|very\s+good|thorough|" \
+            r"sound|broad|significant|substantial)"
+    for _ in range(3):
+        s = re.sub(rf"^((?:an?\s+)?{_pure})\s*,\s*(?:and\s+)?{_pure}\s+", r"\1 ", s, flags=re.I)
+        s = re.sub(rf"^((?:an?\s+)?{_PRAISE_LIST_0415})\s*,\s*(?:and\s+)?(?={_PRAISE_LIST_0415}\b)", r"\1 ", s,
+                   flags=re.I)
+    # [78] `frontend expertise in architecting and building complex frontend applications`:
+    # the field in front of the frame is said again in the object, so it adds nothing
+    m = re.search(r"\b([\w-]+)\s+(expertise|experience|skills|knowledge|background)\s+in\s+(?=\w+ing\b)", s, re.I)
+    if m and re.search(rf"\b{re.escape(m.group(1))}\b", s[m.end():], re.I) \
+            and m.group(1).lower() not in ("strong", "proven", "solid", "deep", "good", "excellent", "extensive"):
+        s = s[:m.start()] + f"{m.group(2)} in " + s[m.end():]
+    # [85] `Current studies at a university/university of applied sciences in X, Y`: a student in X, Y
+    # (after a school the field opens with `in` only: `the University of Applied Sciences Upper
+    # Austria` is a name, not a field)
+    s = re.sub(rf"^(?:current|ongoing|on-going|running|active)\s+(?:university\s+)?stud(?:ies|y)"
+               rf"(?:\s+(?:at|in)\s+{_SCHOOLS_0415}(?:\s*(?:/|,|\bor\b|\band\b)\s*{_SCHOOLS_0415})*\s+in|"
+               rf"\s+(?:in|of))\s+(?!the\s+fields?\b)",
+               "Current degree in ", s, flags=re.I)
+    # [91] `English business written and spoken to exchange with suppliers`: what the language is
+    # for says nothing a count can use; the language is the ask
+    s = re.sub(rf"^(.{{0,40}}?\b{_LANGS_0412}\b.{{0,40}}?)\s*,?\s+(?:to|in\s+order\s+to|so\s+as\s+to|for)\s+"
+               r"(?:exchang\w*|communicat\w*|interact\w*|work\w*|deal\w*|liais\w*|speak\w*|correspond\w*|"
+               r"collaborat\w*|negotiat\w*|discuss\w*)\b.*$", r"\1", s, flags=re.I)
+    # [54] `incident, problem, change, request, and knowledge management using ServiceNow`: kinds
+    # of one practice done in a named tool are that tool, the kinds aside
+    s = re.sub(r"\b((?:[a-z-]+\s*,\s*)+(?:and\s+|or\s+)?[a-z-]+\s+(?:management|processes|modules|workflows|operations))"
+               r"\s+(?:using|with|in|on|via|through)\s+((?-i:[A-Z])[\w.+#-]*(?:\s+(?-i:[A-Z])[\w.+#-]*)?)\s*\.?$",
+               r"\2 (\1)", s)
     return s
 
 _TRAIT_LIST_RE = re.compile(
     r"^(?P<pre>(?i:(?:very|highly)\s+)?(?i:strong|excellent|good|great|outstanding|exceptional|solid|proven|"
     r"effective|demonstrated)\s+)?(?P<body>[A-Za-z][\w\s,&-]*?)"
-    r"(?P<tail>\s+(?:skills?|mindset|abilities|capabilities|attitude|thinking))?\s*\.?$")
+    r"(?P<tail>\s+(?:skills?|mindset|abilities|capabilities|attitude|thinking|"
+    # rules 0.4.15, batch 12 [27]: `solution-oriented and determined approach`
+    r"approach(?:\s+to\s+work)?|way\s+of\s+working|working\s+style|work(?:ing)?\s+method))?\s*\.?$")
 
 
 def _trait_list(atom: str) -> list[str]:

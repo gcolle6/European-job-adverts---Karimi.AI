@@ -603,7 +603,20 @@ corrette prima del rilascio. 775 test, 138/138 casi di pattern. Dizionario
 0.4.4 (parità 99,3%), deploy fatto il 2026-11-30 (immagine ricostruita con il
 modello polacco), Explore ricostruito. Il lotto 12 (offset 11000, job
 `cdd12398f8098b5e`) misura la 0.4.14: **giallo 4,04%** (Inspector 2,1, giudice
-gruppi 0,9, giudice topic 1,1), contro 4,47% del lotto 11; da rivedere.
+gruppi 0,9, giudice topic 1,1), contro 4,47% del lotto 11.
+
+**Giro del lotto 12 → regole 0.4.15 (2026-11-30).** Revisione della persona:
+**6 sbagliate su 100** (17 nel lotto 11, 20-26 nei lotti 7-10). Le sei note,
+una regola per tipo: due tratti sotto `approach` sono due (Solution oriented,
+Determination); `team spirit` è teamwork anche con una lode davanti; lodi in
+fila sono una lode sola, così la regola dei verbi vede `frontend expertise in
+architecting and building …`; `Current studies at a university … in X` è
+studente in X; lo scopo dopo una lingua cade (`English … to exchange with
+suppliers` = English); tipi di una pratica fatti in un tool con nome sono il
+tool (`incident, problem, change … management using ServiceNow` = ServiceNow).
+Misure: 18 frasi su 4.000 del lotto 11 e 9 su 3.000 dei lotti 1-10 cambiano,
+tutte lette; due regressioni trovate e corrette prima del rilascio. 789 test.
+Pagina Metrics: sfondo blu scuro e indice a sinistra che segue lo scorrimento.
 
 ### Revisione umana e Curator (2026-11-17)
 

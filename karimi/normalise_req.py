@@ -774,7 +774,9 @@ _WEAK_OBJECT = {"technical", "work", "working", "business", "professional", "pra
                 "application",
                 # rules 0.4.7, batch 5
                 "implementation", "production", "academic", "commercial", "industrial", "project",
-                "projects", "development"}
+                "projects", "development",
+                # rules 0.4.15: `architectural experience with the Microsoft Data Stack`
+                "architectural", "consulting", "delivery"}
 # names that are categories: the word in front of them is part of what is asked
 # (`conversational AI`, `edge AI deployments` are not the AI skill)
 _CATEGORY_NAMES = {"AI", "ML", "AI/ML", "BI", "UX", "UI", "API", "APIs", "IoT", "NLP", "LLM", "LLMs", "OT", "QA"}
@@ -1905,6 +1907,11 @@ _TRAITS = [(re.compile(p), name) for p, name in [
     (r"detail(?:ed)?\s+orient(?:ed|ation)", "Detail oriented"),
     # rules 0.4.14, batch 11 [94]: `analytical and data driven mindset` is two
     (r"data\s*driven(?:\s+decision\s+making)?", "Data driven"),
+    # rules 0.4.15, batch 12 [27]: `lösungsorientiertes und zielstrebiges Vorgehen`
+    (r"solution\s*(?:s\s+)?orient(?:ed|ation)|solution\s+focused", "Solution oriented"),
+    (r"determin(?:ed|ation)|goal\s+driven|zielstrebig(?:keit)?", "Determination"),
+    (r"(?:goal|target)\s+orient(?:ed|ation)", "Goal oriented"),
+    (r"results?\s+(?:orient(?:ed|ation)|driven|focused)", "Results oriented"),
 ]]
 
 
@@ -1916,10 +1923,11 @@ def trait_group(core: str) -> str | None:
         if c2 == c:
             break
         c = c2
-    c = _TRAIT_TAIL_RE.sub("", c)
-    for rx, name in _TRAITS:
-        if rx.fullmatch(c):
-            return name
+    # whole first, then without the kind-word: `team spirit` must not lose `spirit` (rules 0.4.15)
+    for form in (c, _TRAIT_TAIL_RE.sub("", c)):
+        for rx, name in _TRAITS:
+            if rx.fullmatch(form):
+                return name
     return None
 
 

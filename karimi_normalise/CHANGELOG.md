@@ -706,6 +706,29 @@ Format: version · date · what changed · how it was measured.
   strategy` read as a verb, `good development practices` sharing a tail,
   `problem-solving, and critical-thinking skills` merged, traits after
   `with` kept whole). 775 tests, 138/138 pattern cases.
+- **0.4.15** · 2026-11-30 · the user's review of batch 12 (rules 0.4.14):
+  **6 of 100 wrong**, from 17 on batch 11. One rule per kind. *Traits*:
+  `solution-oriented and determined approach` is two (`approach`, `way of
+  working` join the kind-words; Solution oriented, Determination, Goal
+  oriented, Results oriented are groups); `team spirit` is teamwork also
+  under praise (the kind-word `spirit` was peeled first and left `team`),
+  and `team spirit and ease in working with IT and trade partners` is
+  teamwork plus the areas, as batch 6 decided. *Frames*: praise in a row is
+  one run (`Strong, proven`; two words of intensity keep the first, a word of
+  kind stays: `Strong hands-on`), which lets the verb rule see `frontend
+  expertise in architecting and building ...`; a field in front of the frame
+  that the object says again goes; `architectural experience with X` is X.
+  *Degrees*: `Current studies at a university/... in X, Y` is a student in X
+  and in Y (after a school the field opens with `in` only: `the University of
+  Applied Sciences Upper Austria` is a name). *Languages*: what the language
+  is for goes (`English business written and spoken to exchange with
+  suppliers` is English). *Names*: kinds of one practice in a named tool are
+  the tool, the kinds aside (`incident, problem, change, request, and
+  knowledge management using ServiceNow` is ServiceNow, the user's note).
+  *Measured*: 4,000 items of batch 11, 18 change; 3,000 of batches 1-10, 9;
+  every line read, two regressions found and fixed before release (`Solid,
+  proven experience ..., AWS experience is preferred` lost a requirement;
+  `the University of Applied Sciences` read as a field). 789 tests.
 
 ## Dictionary
 
