@@ -599,8 +599,11 @@ multilingue). Senza regola: `RF antenna signal propagation behavior, best
 practice design and assessments`, oggetto sparso sulla frase (caso per i
 modelli aperti). Misure: 79 frasi su 4.000 del lotto 11 e 61 su 3.000 dei lotti
 1-10 cambiano, tutte lette; sei regressioni trovate dal confronto e dai test,
-corrette prima del rilascio. 775 test, 138/138 casi di pattern. Da fare: deploy
-della 0.4.14; il lotto 12 (offset 11000) misura la 0.4.14.
+corrette prima del rilascio. 775 test, 138/138 casi di pattern. Dizionario
+0.4.4 (parità 99,3%), deploy fatto il 2026-11-30 (immagine ricostruita con il
+modello polacco), Explore ricostruito. Il lotto 12 (offset 11000, job
+`cdd12398f8098b5e`) misura la 0.4.14: **giallo 4,04%** (Inspector 2,1, giudice
+gruppi 0,9, giudice topic 1,1), contro 4,47% del lotto 11; da rivedere.
 
 ### Revisione umana e Curator (2026-11-17)
 
