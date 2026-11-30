@@ -617,6 +617,12 @@ tool (`incident, problem, change … management using ServiceNow` = ServiceNow).
 Misure: 18 frasi su 4.000 del lotto 11 e 9 su 3.000 dei lotti 1-10 cambiano,
 tutte lette; due regressioni trovate e corrette prima del rilascio. 789 test.
 Pagina Metrics: sfondo blu scuro e indice a sinistra che segue lo scorrimento.
+Dizionario 0.4.5, deploy fatto il 2026-11-30 (/health 0.4.15 / 0.4.5+a23),
+Explore ricostruito (805 requisiti). Il lotto 13 (offset 12000, job
+`c592a2cf52dd6fb0`) misura la 0.4.15: **giallo 4,34%** (Inspector 1,8,
+giudice gruppi 0,9, giudice topic 1,7), contro 4,04% del lotto 12; giudici
+verdi rispetto al riferimento, canarini 21/21. Sito: font Poppins, viola
+#310a5e e arancio #ff5e36 al posto di blu e rosso; luci di stato invariate.
 
 ### Revisione umana e Curator (2026-11-17)
 
