@@ -135,11 +135,18 @@ def test_the_sweep_decides_runs_checked_before_the_explorer(tmp_path, monkeypatc
 
 
 def test_each_category_has_its_own_floor_and_its_tail_is_listed():
-    # the rarest fifth of a category goes; ties at the floor stay; a small category loses nothing
-    ads = {f"s{i}": ("Soft skills", n) for i, n in enumerate([30, 31, 40, 40, 50, 60, 80, 90, 200, 900])}
-    ads |= {"en": ("Languages", 6000), "de": ("Languages", 1200), "lt": ("Languages", 32)}
+    # the floor is half the category's median: a tall head with a long tail loses its tail
+    tall = [31, 32, 33, 34, 35] + [80] * 10 + [900] * 5
+    ads = {f"s{i}": ("Soft skills", n) for i, n in enumerate(tall)}
+    # a flat category loses nothing (the user, 2026-12-01: all between 30 and 35 are not rare)
+    ads |= {f"d{i}": ("Data & AI", 30 + i % 6) for i in range(20)}
+    # a small category, Languages and Education have no floor at all
+    ads |= {f"c{i}": ("Databases", n) for i, n in enumerate([31, 80, 900, 2000])}
+    ads |= {f"l{i}": ("Languages", n) for i, n in enumerate([32] * 5 + [6000] * 20)}
+    ads |= {f"e{i}": ("Education", n) for i, n in enumerate([31] * 5 + [900] * 20)}
     floors = explore.category_floors(ads)
-    assert floors == {"Soft skills": 40, "Languages": 32}
+    assert floors == {"Soft skills": 40, "Data & AI": 16}
+    assert sum(n < floors["Soft skills"] for n in tall) == 5
     assert explore.contained("Practice of Python", [("Python", "Programming languages", 2800),
                                                     ("Practice", "Other", 10)]) == ("Python", "Programming languages")
     assert explore.contained("Linux OS", [("Linux", "Cloud & DevOps", 900)]) == ("Linux", "Cloud & DevOps")
@@ -149,8 +156,8 @@ def test_each_category_has_its_own_floor_and_its_tail_is_listed():
 
 def test_the_index_hides_the_tail_and_lists_it(tmp_path):
     store = LocalStore(tmp_path)
-    # five requirements of one category (`Other`, no judge): the rarest fifth is one of them
-    sizes = {"python": 60, "rust": 50, "go": 45, "kotlin": 40, "practice of python": 32}
+    # twenty requirements of one category (`Other`, no judge): one under half the median
+    sizes = {"python": 80, **{f"tool{k}": 80 for k in range(18)}, "practice of python": 32}
     base, i = [], 0
     for topic, n in sizes.items():
         base += [_row(i + k, [topic], "export") for k in range(n)]
@@ -159,11 +166,11 @@ def test_the_index_hides_the_tail_and_lists_it(tmp_path):
     explore.rebuild(store)
     ix = read_json(store, explore.INDEX)
     shown = {r["name"] for r in ix["requirements"]}
-    assert "Practice Of Python" not in shown and len(shown) == 4
+    assert "Practice Of Python" not in shown and len(shown) == 19
     (t,) = ix["tail"]
     assert t["name"] == "Practice Of Python" and t["ads"] == 32 and t["floor"] == 40
     assert t["contains"]["name"] == "Python"
-    assert ix["source"]["rules"]["tail_share"] == explore.TAIL_SHARE
+    assert ix["source"]["rules"]["tail_ratio"] == explore.TAIL_RATIO
     assert all(w["name"] != "Practice Of Python" for r in read_json(store, explore.REQUIREMENTS).values()
                for w in r["with"])
 
