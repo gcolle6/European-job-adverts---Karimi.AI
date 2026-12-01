@@ -35,7 +35,7 @@ def _keys(item: str) -> list[str]:
     ('Ability to work independently and within a team environment',
      ['autonomy', 'teamwork']),
     ('Strong written communication and attention to detail',
-     ['communication', 'attention to detail']),
+     ['communication', 'Detail oriented']),   # rules 0.4.16: attention to detail is the eye for detail
     ('Experience developing and maintaining SAP interfaces and integrations',
      ['SAP']),
     ('Comfortable in a scientific domain',

@@ -729,6 +729,43 @@ Format: version · date · what changed · how it was measured.
   every line read, two regressions found and fixed before release (`Solid,
   proven experience ..., AWS experience is preferred` lost a requirement;
   `the University of Applied Sciences` read as a field). 789 tests.
+- **0.4.16** · 2026-12-01 · the user's review of batch 13 (rules 0.4.15):
+  **17 of 100 wrong**, from 6 on batch 12. One rule per kind. *Traits*: a
+  list under one kind-word is one requirement each, now also under `working
+  methods` and `thinking ability` (Structured, Technical thinking are groups;
+  `analytical thinking` is analytical skills); a quality in front of a trait
+  says how (`creative problem-solving` is problem solving); `attention to
+  detail` is Detail oriented; a soft skill and where it is applied is the
+  skill with its context aside (`attention to detail with incident records`),
+  traits after `with` are more traits, `with the ability to ...` is a second
+  requirement (not after communication, whose audience stays its context).
+  *Slashes*: three names or more in a chain are each a requirement
+  (`MySQL/MongoDB/Redis`; not in a bracket, not after `at a`, not categories
+  alone); `Spring Boot/Cloud` is Spring Boot and Spring Cloud; three phrases
+  of two words or more between slashes are three asks. *Lists*: three
+  qualities or more in front of one noun are that noun (`large, heterogeneous
+  and distributed ICT infrastructures`); four aspects or more after a named
+  product, right after a preposition, are that product with the aspects aside
+  (`SharePoint Online architecture, governance, ...`; not a language, not with
+  `including`); a generic part after a named one is its setting (`the Windows
+  client environment and the common client operating systems`). *Frames*:
+  `Well-versed in` is `versed`; `Consistent track record of successful X
+  delivered and managing their lifecycle` is X and managing X lifecycle;
+  after a colon, a sentence to the reader goes (`AI-first mindset: you use
+  ...`). *Names*: `Object-oriented programming` is one term; roles written
+  once at the end belong to every item (`as software, ML or AI engineer`),
+  ML engineering and AI engineering are fields; curiosity about where the job
+  is going is Career ambition, an AI-first or AI-native mindset is AI tools;
+  `address`, `tackle`, `prevent` ... are verbs. Extra no longer keeps the
+  brackets of a context. Not handled: `a master's degree in the above`, whose
+  field is in another item. *Measured*: 4,000 items of batch 13, 88 change;
+  3,000 of batches 1-12, 64; every line read; regressions found and fixed
+  before release: a sentence-opening capital and a language read as product
+  names (`Knowledge of cloud, identity, ...` had become one requirement),
+  praise words that are levels removed before `track record`, slash chains
+  inside brackets (`Linux administration (RHEL/CentOS/Ubuntu)` counted Linux
+  three times), the batch 10 decision on `structured approach to work` kept.
+  825 tests.
 
 ## Dictionary
 

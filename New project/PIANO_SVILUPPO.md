@@ -661,6 +661,26 @@ locale), `ship.sh` (catena, deploy, versione, lotto) e `New project/rule_diff.py
 `deploy/MANUALE.md`: mappa, procedure, ritorno indietro, trappole, quattro
 livelli di esercizi.
 
+**Giro del lotto 13 → regole 0.4.16 (2026-12-01).** Revisione della persona:
+**17 sbagliate su 100** (6 nel lotto 12). Una regola per tipo: liste di tratti
+anche sotto `working methods` e `thinking ability`, una qualità davanti a un
+tratto non conta (`creative problem-solving` = problem solving), `attention to
+detail` = Detail oriented, un tratto con dove si applica = il tratto con il
+contesto a parte; catene di tre nomi con la barra divise (`MySQL/MongoDB/Redis`),
+`Spring Boot/Cloud` = due, tre frasi tra barre = tre; qualità in fila davanti a
+un nome = quel nome (`large, heterogeneous and distributed ICT infrastructures`);
+gli aspetti di un prodotto con nome = il prodotto (`SharePoint Online ...`); una
+parte generica dopo una con nome = contesto; `Well-versed in` è una cornice;
+`track record` e `their`; `Object-oriented programming` un termine; i ruoli
+scritti una volta alla fine valgono per tutti (`software, ML or AI engineer`).
+Non risolto: `a master's degree in the above` (il campo è in un altro item).
+Misure: 88 frasi su 4.000 del lotto 13 e 64 su 3.000 dei lotti 1-12 cambiano,
+tutte lette; le regressioni trovate (maiuscola a inizio frase e lingue lette
+come prodotti, livello perso prima di `track record`, catene con la barra dentro
+parentesi, la decisione del lotto 10 su `structured approach to work`) corrette
+prima del rilascio. 825 test. Strumenti del confronto ora nel progetto
+(`New project/rule_diff.py`).
+
 ### Revisione umana e Curator (2026-11-17)
 
 * **Revisione di una persona**: l'unico numero che conta tutti gli errori,

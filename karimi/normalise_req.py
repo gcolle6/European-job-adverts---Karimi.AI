@@ -147,6 +147,8 @@ def normalise_requirement(atom: str, translated: bool) -> str:
     out = re.sub(r"^((?:\w+\s+)?)(?:technical\s+)?depth\s+(?:in|of)\s+", r"\1knowledge of ", out, flags=re.I)
     out = re.sub(r"\bexperiences?\s+related\s+to\s+", "experience in ", out, flags=re.I)
     out = re.sub(r"^operating\s+knowledge\b", "Working knowledge", out, flags=re.I)
+    # rules 0.4.16, batch 13 [64]: `Well-versed in SQL` is the frame `versed`, a good level
+    out = re.sub(r"^(?:(?:be|being)\s+)?well[- ]versed\b", "Versed", out, flags=re.I)
     # `Be familiar with Eth` (rules 0.4.4, batch 3): `Be` was the core
     out = _BE_FRAME_RE.sub("", out)
     out = out[:1].upper() + out[1:] if out != atom else out
@@ -782,6 +784,10 @@ _WEAK_OBJECT = {"technical", "work", "working", "business", "professional", "pra
 _CATEGORY_NAMES = {"AI", "ML", "AI/ML", "BI", "UX", "UI", "API", "APIs", "IoT", "NLP", "LLM", "LLMs", "OT", "QA"}
 # names with a small word inside, whole as written
 _NAME_WITH_SMALL_WORD_RE = re.compile(r"Ruby on Rails|Infrastructure as Code|Software as a Service|"
+                                      # rules 0.4.16, batch 13 [12]: `Object-oriented programming` is one
+                                      # term; `Object-oriented` alone took the key, `programming` the extra
+                                      r"(?:Object|Aspect|Service|Event|Data|Domain)[- ]oriented\s+"
+                                      r"(?:programming|design|analysis|architecture)|"
                                       # rules 0.4.8: `Machine Learning` was read as `Learning`
                                       # (`Machine` opens generic phrases), written with capitals only
                                       r"(?-i:(?:Deep Reinforcement|Deep|Machine|Reinforcement) Learning)", re.I)
@@ -1666,6 +1672,10 @@ def decompose(text: str) -> dict:
     if tail_level and not out["level"]:
         out["level"] = _TAIL_LEVEL.get(re.sub(r"\s+", " ", tail_level), "")
         out["level_words"] = " ".join(x for x in (out["level_words"], tail_level) if x)
+    # a context written in brackets keeps no brackets in its column (rules 0.4.16)
+    m = re.fullmatch(r"\(([^()]*)\)", (out["extra"] or "").strip())
+    if m:
+        out["extra"] = m.group(1).strip()
     # Grouped on the core alone, in its space (`key`, decided 2026-11-10): how it
     # was asked is in `head_group`, as years are in `years_*`.
     out["space"] = space(out["head_group"])
@@ -1844,6 +1854,12 @@ _MERGES = [(re.compile(p), name) for p, name in [
      "Willingness to learn"),
     (r"(?:learn\s+quickly|quickly\s+learn)(?:\s+new\s+technologie)?", "Learn quickly"),
     (r"curiosity(?:\s+for\s+new\s+technologie)?", "Curiosity"),
+    # rules 0.4.16, batch 13: [62] curiosity about where the job is going is career ambition;
+    # [80] an AI-first mindset is using AI tools (the user's notes)
+    (r"(?:(?:high|strong|real|great)\s+)?(?:curiosity|interest|passion)\s+(?:about|for|in)\s+(?:the\s+)?"
+     r"(?:evolution|development|future)\s+of\s+(?:the\s+|your\s+|our\s+)?(?:profession|job|role|career|trade|metier)",
+     "Career ambition"),
+    (r"ai\s+(?:first|native)(?:\s+(?:mindset|approach|attitude))?", "AI tools"),
     (r"fun\s+with\s+teamwork", "teamwork"),
     (r"(?:thrive\s+in\s+a\s+)?fast\s+paced\s+environment", "Fast-paced environment"),
     (r"(?:(?:an?\s+)?(?:sharp|keen|good|great|strong)\s+)?eye(?:\s+for\s+details?)?|detail\s+oriented",
@@ -1856,6 +1872,9 @@ _MERGES = [(re.compile(p), name) for p, name in [
     (r"international(?:\s+environment)?", "International environment"),
     (r"ai\s+(?:driven|powered|assisted)", "AI-driven"),
     (r"data\s+engineer(?:ing)?", "Data engineering"),
+    # rules 0.4.16, batch 13 [40]: `as software, ML or AI engineer`, each its field
+    (r"(?:ml|machine\s+learning)\s+engineer(?:ing)?", "ML engineering"),
+    (r"ai\s+engineer(?:ing)?", "AI engineering"),
     (r"data\s+scien(?:tist|ce)", "Data science"),
     (r"data\s+analy(?:st|sis)", "Data analysis"),
     (r"software\s+engineer(?:ing)?", "Software engineering"),
@@ -1912,6 +1931,14 @@ _TRAITS = [(re.compile(p), name) for p, name in [
     (r"determin(?:ed|ation)|goal\s+driven|zielstrebig(?:keit)?", "Determination"),
     (r"(?:goal|target)\s+orient(?:ed|ation)", "Goal oriented"),
     (r"results?\s+(?:orient(?:ed|ation)|driven|focused)", "Results oriented"),
+    # rules 0.4.16, batch 13: [21] `attention to detail` is the eye for detail; [77] `Technical
+    # and analytical thinking ability` is two, and `analytical thinking` is analytical skills
+    (r"attention\s+to\s+details?", "Detail oriented"),
+    (r"analytic(?:al)?\s+(?:thinking|reasoning)", "analytical skills"),
+    (r"technical\s+(?:thinking|reasoning|mindset|aptitude)", "Technical thinking"),
+    # [5] `Strukturierte, analytische und lösungsorientierte Arbeitsweise`: three traits
+    # (not `structured approach to work`, kept as written by the review of batch 10, [81])
+    (r"(?:well\s+)?structured", "Structured"),
 ]]
 
 

@@ -91,7 +91,7 @@ def test_keys_of_batch_11(item, keys):
      [("Flask", "building APIs"), ("Django", "building APIs"), ("FastAPI", "building APIs")]),
     # [46] `these fields` says nothing here; the ways in are one requirement
     ("Experience in one of these fields through an internship, student job, or first job",
-     [("work experience", "(internship, student job, or first job)")]),
+     [("work experience", "internship, student job, or first job")]),   # 0.4.16: no brackets in extra
     # [25] the translator's `Dimixing`, and a two-word name with its tail
     ("Dimixing in Salesforce and Azure Databricks reporting",
      [("Salesforce", ""), ("Azure Databricks", "reporting")]),

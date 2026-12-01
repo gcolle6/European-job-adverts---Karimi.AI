@@ -2891,6 +2891,53 @@ def _expand_name_slash(atom: str) -> list[str]:
     return out
 
 
+# rules 0.4.16, the user's review of batch 13: a slash between asks is a list (`'/' nelle note
+# = requisiti da separare`, 2026-11-23), beyond the closed list of names above
+_SLASH_VENDORS = r"Spring|Azure|AWS|Google|Microsoft|Apache|Oracle|SAP|Adobe|Salesforce|IBM|Amazon"
+# [91] `Spring Boot/Cloud`: the second part takes the vendor in front (`Spring Cloud`)
+_VENDOR_SLASH_RE = re.compile(rf"(?<![\w/])(?P<v>{_SLASH_VENDORS})\s+(?P<a>[A-Z][a-z]+)/(?P<b>[A-Z][a-z]+)(?![\w/])")
+_NAME_TOKEN = r"[A-Za-z][\w.+#-]*"
+# [91] `MQTT/HTTPS/TLS`, `MySQL/MongoDB/Redis`: three names or more in a chain, each with a
+# capital (two stay whole unless the closed list knows them: `CI/CD`, `TCP/IP`, `PL/SQL`)
+_NAME_CHAIN3_RE = re.compile(rf"(?<![\w/])(?:{_NAME_TOKEN})(?:/{_NAME_TOKEN}){{2,}}(?![\w/])")
+# [93] `programming language/test case management/issue tracking software`: asks of two words
+# or more each, joined by slashes
+_PHRASE = r"[a-z][\w-]*(?:\s+[a-z][\w-]*)+"
+# (three parts at least: one slash is often a shared tail, `text/numerical data`, rules 0.4.14)
+_PHRASE_SLASH_RE = re.compile(rf"(?P<a>\b(?:[a-z][\w-]*\s+)?[a-z][\w-]*)\s*/\s*(?P<rest>{_PHRASE}(?:\s*/\s*{_PHRASE})+)\s*\.?$")
+
+
+def _expand_slash_0416(atom: str) -> list[str]:
+    m = _VENDOR_SLASH_RE.search(atom)
+    if m:
+        a = atom[:m.start()] + f"{m.group('v')} {m.group('a')}" + atom[m.end():]
+        b = atom[:m.start()] + f"{m.group('v')} {m.group('b')}" + atom[m.end():]
+        return [x for y in (a, b) for x in _expand_slash_0416(y)]
+    m = _NAME_CHAIN3_RE.search(atom)
+    from . import normalise_req as _nr     # it imports this module
+    before = atom[:m.start()] if m else ""
+    # not inside a bracket (`Linux administration (RHEL/CentOS/Ubuntu)` is Linux once), not
+    # after a capitalised word that would be repeated (`Execution Engineer/Constructor/Afín`),
+    # not the schools after `at a` (`UNI/ETH/FH`), not categories alone (`NLP/ML/AI`)
+    if m and all(re.search(r"[A-Z]", t) for t in m.group(0).split("/")) \
+            and before.count("(") <= before.count(")") \
+            and not re.search(r"(?-i:\b[A-Z][\w.+#-]*)\s+$", before) \
+            and not re.search(r"\bat\s+(?:an?|the)\s+$", before, re.I) \
+            and not all(t in _nr._CATEGORY_NAMES for t in m.group(0).split("/")):
+        out = []
+        for name in m.group(0).split("/"):
+            out += _expand_slash_0416(atom[:m.start()] + name + atom[m.end():])
+        return out
+    m = _PHRASE_SLASH_RE.search(atom)
+    if m and not _DEG_ANY_RE.search(atom) and len(m.group("a").split()) >= 2 \
+            and not re.search(r"\b(?:and|or|und|oder|et|ou|e|o)\s*/\s*(?:and|or|und|oder|et|ou|e|o)\b", atom, re.I) \
+            and not re.search(r"\s(?:and|or|&)\s", m.group(0)):
+        first = atom[:m.start("rest")].rstrip(" /")
+        rest = [clean(p) for p in re.split(r"\s*/\s*", m.group("rest")) if clean(p)]
+        return [clean(first)] + rest
+    return [atom]
+
+
 _TAILS = (r"problems|issues|systems|applications|solutions|requirements|projects|tools|platforms|services|devices|"
           r"products|architectures|infrastructures?|networks|components|interfaces|databases|processes|"
           # rules 0.4.14, batch 11 [15]: `functional and regression testing` is two kinds of testing,
@@ -3079,6 +3126,83 @@ def _review_0415(s: str) -> str:
     s = re.sub(r"\b((?:[a-z-]+\s*,\s*)+(?:and\s+|or\s+)?[a-z-]+\s+(?:management|processes|modules|workflows|operations))"
                r"\s+(?:using|with|in|on|via|through)\s+((?-i:[A-Z])[\w.+#-]*(?:\s+(?-i:[A-Z])[\w.+#-]*)?)\s*\.?$",
                r"\2 (\1)", s)
+    return _review_0416(s)
+
+
+_GENERIC_ADJ_0416 = r"(?:common|usual|standard|typical|current|popular|main|major|conventional|established|usual)"
+_ASPECT_0416 = r"[a-z][a-z-]*(?:\s+[a-z][a-z-]*)?"
+
+
+def _adjective(word: str) -> bool:
+    """A word that only qualifies: the tagger's adjective or participle, lower case."""
+    # in a list of qualities the tagger reads `distributed` as a past tense too (VBD)
+    return _use_pos() and word.islower() and pos.tag(word)[1] in ("JJ", "VBN", "VBD") and not _soft_word(word)
+
+
+def _soft_word(word: str) -> bool:
+    from . import normalise_req as _nr     # it imports this module
+    return bool(_nr.soft_hit(word) or _nr.trait_group(word))
+
+
+def _review_0416(s: str) -> str:
+    """The user's review of batch 13, in the segment before it is split (rules 0.4.16)."""
+    # [80] `An AI-first mindset: you use AI tools daily ...`: after a colon, a sentence to the
+    # reader explains the ask before it; the ask is what stands before the colon
+    s = re.sub(r"^((?:[\w-]+\s+){0,5}[\w-]+)\s*:\s*(?:you|we|they|i)\b.*$", r"\1", s, flags=re.I)
+    # [62] the translator leaves the French order: `les outils IA` came out `the tools IA`
+    s = re.sub(r"\b(?:the\s+)?tools?\s+(?:IA|AI)\b", "AI tools", s)
+    # [62] `curiosity about the evolution of the profession and AI tools`: where the job is going
+    # (career ambition, `normalise_req`) and a second ask that does not take that frame
+    s = re.sub(r"^(?P<f>(?:\w+\s+)?(?:curiosity|interest|passion)\s+(?:about|for|in)\s+(?:the\s+)?"
+               r"(?:evolution|development|future)\s+of\s+(?:the\s+|your\s+|our\s+)?"
+               r"(?:profession|job|role|career|trade|metier))\s+(?:and|as\s+well\s+as)\s+(?:the\s+)?(?P<b>\S.*)$",
+               r"\g<f>; \g<b>", s, flags=re.I)
+    # [13] `Consistent track record of successful data projects delivered and managing their
+    # lifecycle`: praise before `track record` and `successful ... delivered` around its object
+    # say how well, not what; `their` points back to that object, which becomes the second ask
+    # (only words that are no level: `Strong track record` keeps `strong` as its level)
+    s = re.sub(r"^(?:an?\s+)?(?:consistent|established|clear|long|continuous)\s+(?=track\s+record\b)", "", s,
+               flags=re.I)
+    s = re.sub(r"\b(track\s+record\s+(?:of|in)\s+)successful\s+(?!\w+ing\b)", r"\1", s, flags=re.I)
+    # (the object is plain lower-case nouns: `using AI coding assistants and reviewing their
+    # output` has a verb and a name in it, and stays as it was)
+    m = re.match(r"^(?P<x>.*?\b(?i:of|in|with)\s+(?P<obj>(?![a-z]+ing\b)[a-z][a-z-]*(?:\s+[a-z][a-z-]*){0,3}?))"
+                 r"(?:\s+(?i:delivered|completed|executed|implemented))?\s+and\s+(?P<v>[a-z]+ing)\s+"
+                 r"(?i:their|its)\s+(?P<y>[a-z][a-z-]*(?:\s+[a-z][a-z-]*)?)\s*\.?$", s)
+    if m:
+        s = f"{m.group('x')}; {m.group('v')} {m.group('obj')} {m.group('y')}"
+    # [9] `the Windows client environment and in the common client operating systems`: a part
+    # that is only `the common ...` after a named one is the named one's setting
+    m = re.match(rf"^(?P<a>[^,;()]+?)\s+(?:and|as\s+well\s+as)\s+(?:in|with|of|on)\s+(?:the\s+)?"
+                 rf"(?P<b>{_GENERIC_ADJ_0416}\s+[^,;()]+?)\s*\.?$", s, re.I)
+    if m:
+        from . import normalise_req as _nr     # it imports this module
+        if [r for r in _nr._name_runs(m.group("a")) if r not in _nr._CATEGORY_NAMES]:
+            s = f"{m.group('a')} ({m.group('b')})"
+    # [94] `large, heterogeneous and distributed ICT infrastructures`: a list of qualities in
+    # front of one noun is that noun, not three requirements; a soft skill among them is a
+    # requirement (`analytical and creative problem-solving skills`), so then nothing changes
+    def adjectives(m: re.Match) -> str:
+        words = [w for w in re.split(r"\s*,\s*|\s+(?:and|or|&)\s+", m.group("adjs").strip(" ,")) if w]
+        if len(words) < 3 or not all(len(w.split()) == 1 and _adjective(w) for w in words):
+            return m.group(0)
+        return m.group("noun")
+    s = re.sub(r"(?P<adjs>\b(?:[a-z][a-z-]+\s*,\s*){1,4}[a-z][a-z-]+\s*,?\s+(?:and|or|&)\s+[a-z][a-z-]+)\s+"
+               r"(?P<noun>(?-i:[A-Z])[\w.+#-]*(?:\s+[a-z][\w-]*){1,2}|[a-z][\w-]*\s+[a-z][\w-]*)\b",
+               adjectives, s)
+    # [96] `SharePoint Online architecture, governance, permissions, ... and lifecycle management`:
+    # the aspects of one named product are that product, the aspects aside (four or more)
+    # (the name right after a preposition, `of SharePoint Online`: a capital opening the
+    # sentence, `Knowledge`, `Natural`, is no name; a language is no product; and a list with
+    # `including` names examples, which the bracket rules read)
+    m = re.match(rf"^(?P<pre>.*?\b(?:of|in|with|on|for|using|across)\s+(?:the\s+)?)"
+                 rf"(?P<name>(?-i:[A-Z])[\w.+#-]*(?:\s+(?-i:[A-Z])[\w.+#-]*){{0,2}})\s+"
+                 rf"(?P<list>{_ASPECT_0416}(?:\s*,\s*{_ASPECT_0416}){{2,}}\s*,?\s*(?:and|&)\s+{_ASPECT_0416})\s*\.?$", s)
+    if m and "(" not in s and not re.search(r"\b(?:including|such|e\.g|like|especially|notably)\b", m.group("list")) \
+            and not re.match(rf"{_LANGS_0412}\b", m.group("name")):
+        from . import normalise_req as _nr     # it imports this module
+        if [r for r in _nr._name_runs(m.group("name")) if r not in _nr._CATEGORY_NAMES]:
+            s = f"{m.group('pre')}{m.group('name')} ({m.group('list')})"
     return s
 
 _TRAIT_LIST_RE = re.compile(
@@ -3086,7 +3210,12 @@ _TRAIT_LIST_RE = re.compile(
     r"effective|demonstrated)\s+)?(?P<body>[A-Za-z][\w\s,&-]*?)"
     r"(?P<tail>\s+(?:skills?|mindset|abilities|capabilities|attitude|thinking|"
     # rules 0.4.15, batch 12 [27]: `solution-oriented and determined approach`
-    r"approach(?:\s+to\s+work)?|way\s+of\s+working|working\s+style|work(?:ing)?\s+method))?\s*\.?$")
+    r"approach(?:\s+to\s+work)?|way\s+of\s+working|working\s+style|work(?:ing)?\s+methods?|"
+    # rules 0.4.16, batch 13 [77]: `Technical and analytical thinking ability`
+    r"(?:thinking|reasoning)\s+(?:abilit(?:y|ies)|skills?|capacit(?:y|ies))))?\s*\.?$")
+# a quality in front of a soft skill says how, not what (rules 0.4.16, batch 13 [83]:
+# `analytical and creative problem-solving skills` is analytical skills and problem solving)
+_HOW_0416 = r"(?:creative|practical|pragmatic|structured|systematic|logical|effective|hands-on|strong|excellent)"
 
 
 def _trait_list(atom: str) -> list[str]:
@@ -3105,6 +3234,11 @@ def _trait_list(atom: str) -> list[str]:
     out, groups = [], []
     for p in parts:
         g = _nr.soft_hit(p + tail)
+        if not g and re.match(rf"{_HOW_0416}\s+\S", p, re.I):
+            bare = re.sub(rf"^{_HOW_0416}\s+", "", p, flags=re.I)
+            if _nr.soft_hit(bare + tail) or _nr.soft_hit(bare):
+                p = bare
+                g = _nr.soft_hit(p + tail)
         if g:
             out.append(pre + p + tail)
         else:
@@ -3137,6 +3271,9 @@ _STUDENT_FORM_RE = re.compile(
     r"(?:(?:bachelor|master|degree|bsc|msc)(?:['’]?s)?(?:\s+degree)?\s*(?:,|or|and|/)?\s*)+"
     r"(?:degree\s+)?(?:in|of)\s+(?=\w)", re.I)
 _ROLE_END_RE = re.compile(r"\b(?:engineer|developer|manager|analyst|architect|consultant|specialist|lead|role|"
+                          # rules 0.4.16: `Lifecycle Marketer` took `Specialist` from the item after it
+                          r"marketer|recruiter|accountant|controller|auditor|planner|buyer|trainer|operator|"
+                          r"representative|executive|agent|writer|"
                           r"scientist|designer|owner|administrator|officer|advisor|adviser|partner|director|head|"
                           r"tester|programmer|technician|coordinator|researcher)s?$", re.I)
 _YEARS_AS_ROLES_RE = re.compile(
@@ -3225,14 +3362,46 @@ def _review_045_split(segment: str) -> list[str] | None:
     m = _YEARS_AS_ROLES_RE.match(s)
     if m:
         roles = [clean(x) for x in re.split(r"\s*,\s*(?:(?:or|and)\s+)?|\s+(?:or|and)\s+", m.group("l")) if clean(x)]
+        # rules 0.4.16, batch 13 [40]: `as software, ML or AI engineer`: the role word is written
+        # once, at the end, and belongs to every short item before it
+        end = _ROLE_END_RE.search(roles[-1]) if roles else None
+        if end and len(roles) >= 2:
+            roles = [r if _ROLE_END_RE.search(r) or len(r.split()) > 2 else f"{r} {end.group(0)}" for r in roles]
         if len(roles) >= 2 and all(len(r.split()) <= 4 and _ROLE_END_RE.search(r) for r in roles):
-            return [clean(f"{m.group('y')} as {m.group('a') or 'a '}{r}") for r in roles]
+            # `of work experience` says experience: `work` went to the extra column
+            y = re.sub(r"\bwork(?:ing)?\s+(?=experience\b)", "", m.group("y"), flags=re.I)
+            return [clean(f"{y} as {m.group('a') or 'a '}{r}") for r in roles]
     m = _INDEP_COLLAB_RE.match(s)
     if m:
         return [clean(f"{m.group('h')} {m.group('a')}"), clean(f"{m.group('h')} {m.group('b')}")]
     m = _ABILITY_AND_TRAIT_RE.match(s)
     if m:
         return [clean(m.group("a")), m.group("t")[:1].upper() + m.group("t")[1:]]
+    # rules 0.4.16, batch 13 [21]: `Strong attention to detail with incident records and
+    # documentation`: a soft skill and where it is applied, which is its context; not when the
+    # context names something (`Communication in English` asks for English too)
+    m = re.match(r"^(?P<s>(?:[\w-]+\s+){0,4}[\w-]+)\s+(?P<c>(?:with|in|for|on|across|when)\s+[^()]+?)\s*\.?$", s, re.I)
+    if m and not re.search(r"(?-i:\b[A-Z])", m.group("c")) and not re.search(r"\s(?:and|or)\s", m.group("s")) \
+            and not re.search(r"\b(?:passion|interest|enthusiasm|affinity|love|appetite)$", m.group("s"), re.I):
+        from . import normalise_req as _nr     # it imports this module
+        if _nr.trait_group(m.group("s")) or _nr.soft_hit(m.group("s")):
+            # `with the ability to ...` is a second requirement, not where the skill is applied
+            # (not after communication: who it reaches is its context, the review of batch 8)
+            ab = re.match(r"^with\s+(?:the\s+|an?\s+)?(abilit(?:y|ies)\s+to\s+.+)$", m.group("c"), re.I)
+            if ab and _nr.soft_hit(m.group("s")) == "communication":
+                return [clean(f"{m.group('s')} ({m.group('c')})")]
+            if ab:
+                return [clean(m.group("s"))] + _atomise(clean(ab.group(1)[:1].upper() + ab.group(1)[1:]))
+            # `Analytical mindset with good problem-solving skills and attention to detail`:
+            # traits after `with` are more traits, each a requirement
+            ctx = re.sub(r"^(?:with|in|for|on|across|when)\s+(?:an?\s+|the\s+)?", "", m.group("c"), flags=re.I)
+            parts = [p for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", ctx) if p]
+            trait = [bool(_nr.trait_group(p) or _nr.soft_hit(p) or re.search(
+                r"\b(?:mindset|mentality|attitude|approach|spirit)(?:\s+to\s+work)?$", p, re.I)) for p in parts]
+            if all(trait):
+                return [clean(m.group("s"))] + [clean(p) for p in parts]
+            if not any(trait):
+                return [clean(f"{m.group('s')} ({m.group('c')})")]
     for rx, part in ((_SKILL_CONTEXT_RE, "c"), (_SKILL_PURPOSE_RE, "p")):
         m = rx.match(s)
         if m and "(" not in m.group(part):
@@ -3513,7 +3682,9 @@ _BASE_VERBS = ("design|implement|develop|build|maintain|deploy|test|communicate|
                # rules 0.4.9, batch 7
                "enforce|improve|establish|identify|assess|resolve|apply|adapt|guide|mentor|coach|negotiate|"
                "present|explain|research|prototype|ship|launch|refine|simplify|standardi[sz]e|govern|audit|"
-               "measure|track|report|forecast|estimate|solve|debug|refactor|moderni[sz]e|influence|align")
+               "measure|track|report|forecast|estimate|solve|debug|refactor|moderni[sz]e|influence|align|"
+               # rules 0.4.16, batch 13 [19]: `identify and address build friction`
+               "address|tackle|prevent|detect|diagnose|mitigate|reduce|eliminate|handle|investigate")
 _VERB_TOKEN = rf"(?:\w+ing|{_BASE_VERBS})"
 _VERB_RUN_SPLIT_RE = re.compile(
     rf"^(?P<pre>.*?(?:^|\s))(?P<verbs>{_VERB_TOKEN}(?:\s*,\s*{_VERB_TOKEN})*\s*,?\s+(?:and/or|and|or|&)\s+"
@@ -3782,6 +3953,7 @@ def route(segment: str) -> tuple[list[str], str]:
     pieces = atomise(segment)
     if config.SPLIT_REPAIRS:
         pieces = [b for a in pieces for b in _expand_name_slash(a)]
+        pieces = [b for a in pieces for b in _expand_slash_0416(a)]
         # the early routes (`_distribute_skill_tail`) return before the post-passes
         pieces = [b for a in pieces for b in _trait_list(a)]
     if config.SPLIT_REPAIRS and not pieces and clean(segment):
