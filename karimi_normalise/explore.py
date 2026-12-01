@@ -38,7 +38,8 @@ or an advert of the export sent again, is one advert. What is stored is
 counts' raw material only: the advert's key and its company as hashes, its
 country, seniority and role, and per requirement the normalised fields. No
 text of an advert. The floors (`MIN_ADS` adverts from `MIN_COMPANIES`
-companies) still decide what is shown.
+companies) still decide what is shown, and above them a floor per category
+(`TAIL_SHARE`, 2026-12-01) whose tail the index lists for reading.
 
 In the store, outside `jobs/` so the 30-day deletion leaves it:
 
@@ -55,6 +56,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -70,6 +72,18 @@ MIN_COMPANIES = 8
 MIN_ROLE_ADS = 40
 MIN_GROUP_ADS = 100          # a seniority level or a country, to be shown at all
 MIN_JOINT = 20
+# Above the floors, a floor per category (the user, 2026-12-01): the rarest TAIL_SHARE of
+# each category's requirements is not shown, so its floor follows how often that kind of
+# requirement is asked (Soft skills and Languages are asked far more than Business &
+# industry). What it hides is listed in the index (`tail`) for reading: rare names are
+# where a variant of a frequent requirement (`Practice of Python`, `The English`) or one
+# in the wrong category ends up. Measured before it was set, on the person's reviews of
+# batches 1-12: the hidden tail is NOT wrong more often than what stays (5.6% of 36
+# reviewed requirements against 14.8% of 963), and the inspector agrees (2.2% against
+# 6.1%); errors rise below the floor of 30 adverts (20% of items, 50% when the
+# requirement is not in the export at all), which was already not shown. So it is a
+# cleaner list and a reading list, not an error filter.
+TAIL_SHARE = 0.20
 TOP_ROLES, TOP_WITH = 12, 30
 SENIORITY = ["Internship", "Junior", "Mid-level", "Senior"]   # C-Level: 53 adverts, too few
 LEVELS = ["basic", "good", "strong", "advanced", "expert"]    # the five level words, by intensity
@@ -294,6 +308,39 @@ def _shares(col: pd.Series, base: pd.Series, keep_groups: list[str] | None = Non
             for g in groups if g in base.index and base[g] >= MIN_GROUP_ADS]
 
 
+def category_floors(ads: dict[str, tuple[str, int]], share: float = TAIL_SHARE) -> dict[str, int]:
+    """Each category's floor: the adverts of the requirement at rank `share` from the rarest.
+
+    ``ads`` is {requirement: (category, adverts)}. A requirement is shown when it has at
+    least its category's floor, so ties at the floor stay, and a category of fewer than
+    1/share requirements hides nothing."""
+    by: dict[str, list[int]] = {}
+    for c, n in ads.values():
+        by.setdefault(c, []).append(n)
+    return {c: sorted(a)[int(share * len(a))] for c, a in by.items()}
+
+
+_WORD_RE = re.compile(r"\w[\w+#.]*")
+
+
+def _words(name: str) -> frozenset[str]:
+    return frozenset(w.strip(".") for w in _WORD_RE.findall(name.casefold()))
+
+
+def contained(name: str, shown: list[tuple[str, str, int]]) -> tuple[str, str] | None:
+    """The most asked shown requirement whose words are all in ``name``, with its
+    category: `Practice of Python` holds `Python`, `Linux OS` holds `Linux`.
+    ``shown`` is [(name, category, adverts)]."""
+    w = _words(name)
+    best = None
+    for n, c, a in shown:
+        v = _words(n)
+        # a one- or two-letter name is inside too much (`C` in `C-level`)
+        if v and v < w and max(map(len, v)) > 2 and (best is None or a > best[2]):
+            best = (n, c, a)
+    return (best[0], best[1]) if best else None
+
+
 def slugs(objs) -> dict[str, str]:
     """A file name per requirement, unique. Symbols that name languages survive
     (`c++`, `c#`): reduced to letters they all became `c`, one file for three."""
@@ -378,6 +425,21 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
     space = dict(zip(top.obj, top.req_space))
     category = dict(zip(kept.index, categorise([names.get(o, o) for o in kept.index],
                                                [space.get(o, "") for o in kept.index])))
+    # the floor per category (TAIL_SHARE): what falls under it is listed, not shown
+    floors = category_floors({o: (category[o], int(kept.ads[o])) for o in kept.index})
+    under = kept.ads.to_numpy() < [floors[category[o]] for o in kept.index]
+    hidden, kept = kept[under], kept[~under]
+    shown_names = [(names.get(o, o), category[o], int(kept.ads[o])) for o in kept.index]
+    tail = []
+    for o in hidden.index:
+        # a degree holds its field by construction (`Bachelor in Finance`, `Finance`): only degrees
+        inside = contained(names.get(o, o), [s for s in shown_names if category[o] != categories.EDUCATION
+                                             or s[1] == categories.EDUCATION])
+        tail.append({"name": names.get(o, o), "category": category[o], "ads": int(hidden.ads[o]),
+                     "companies": int(hidden.companies[o]), "floor": floors[category[o]],
+                     "contains": {"name": inside[0], "category": inside[1]} if inside else None})
+    order = {c: i for i, c in enumerate(categories.ORDER)}
+    tail.sort(key=lambda t: (order.get(t["category"], len(order)), -t["ads"], t["name"]))
     slug = slugs(kept.index)
     meta = ads.set_index("posting_id")
     by_rows = {o: g for o, g in pa.groupby("obj")}
@@ -429,12 +491,15 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
         "generated": now(),
         "source": {"adverts": total, **source,
                    "rules": {"min_ads": MIN_ADS, "min_companies": MIN_COMPANIES, "min_role_ads": MIN_ROLE_ADS,
-                             "min_group_ads": MIN_GROUP_ADS, "min_joint": MIN_JOINT}},
+                             "min_group_ads": MIN_GROUP_ADS, "min_joint": MIN_JOINT, "tail_share": TAIL_SHARE,
+                             "category_floors": {c: floors[c] for c in categories.ORDER if c in floors}}},
         "families": [{"family": FAMILY, "ads": total}],
         # the explorer's browsing window groups by these, in this order (`categories.py`)
         "categories": [c for c in categories.ORDER if any(r["category"] == c for r in reqs)],
         "requirements": [{"id": r["id"], "name": r["name"], "category": r["category"], "ads": r["ads"],
                           "share": r["share"]} for r in reqs],
+        # over the floors of every category, under its own: not shown, kept for reading
+        "tail": tail,
     }
     return index, reqs
 

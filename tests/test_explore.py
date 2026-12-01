@@ -132,3 +132,46 @@ def test_the_sweep_decides_runs_checked_before_the_explorer(tmp_path, monkeypatc
     check.sweep(store)
     assert explore.pending(store) == []
     assert read_json(store, explore.BUILT)["from"]["runs"] == 5
+
+
+def test_each_category_has_its_own_floor_and_its_tail_is_listed():
+    # the rarest fifth of a category goes; ties at the floor stay; a small category loses nothing
+    ads = {f"s{i}": ("Soft skills", n) for i, n in enumerate([30, 31, 40, 40, 50, 60, 80, 90, 200, 900])}
+    ads |= {"en": ("Languages", 6000), "de": ("Languages", 1200), "lt": ("Languages", 32)}
+    floors = explore.category_floors(ads)
+    assert floors == {"Soft skills": 40, "Languages": 32}
+    assert explore.contained("Practice of Python", [("Python", "Programming languages", 2800),
+                                                    ("Practice", "Other", 10)]) == ("Python", "Programming languages")
+    assert explore.contained("Linux OS", [("Linux", "Cloud & DevOps", 900)]) == ("Linux", "Cloud & DevOps")
+    assert explore.contained("Python", [("Python", "Programming languages", 2800)]) is None   # itself is not inside
+    assert explore.contained("C-level", [("C", "Programming languages", 400)]) is None    # too short to mean it
+
+
+def test_the_index_hides_the_tail_and_lists_it(tmp_path):
+    store = LocalStore(tmp_path)
+    # five requirements of one category (`Other`, no judge): the rarest fifth is one of them
+    sizes = {"python": 60, "rust": 50, "go": 45, "kotlin": 40, "practice of python": 32}
+    base, i = [], 0
+    for topic, n in sizes.items():
+        base += [_row(i + k, [topic], "export") for k in range(n)]
+        i += n
+    store.write_text(explore.BASE, "".join(json.dumps(r) + "\n" for r in base))
+    explore.rebuild(store)
+    ix = read_json(store, explore.INDEX)
+    shown = {r["name"] for r in ix["requirements"]}
+    assert "Practice Of Python" not in shown and len(shown) == 4
+    (t,) = ix["tail"]
+    assert t["name"] == "Practice Of Python" and t["ads"] == 32 and t["floor"] == 40
+    assert t["contains"]["name"] == "Python"
+    assert ix["source"]["rules"]["tail_share"] == explore.TAIL_SHARE
+    assert all(w["name"] != "Practice Of Python" for r in read_json(store, explore.REQUIREMENTS).values()
+               for w in r["with"])
+
+
+def test_the_sweep_can_rebuild_with_nothing_new(tmp_path):
+    store = LocalStore(tmp_path)
+    store.write_text(explore.BASE, "".join(json.dumps(_row(i, ["python"], "export")) + "\n" for i in range(40)))
+    check.sweep(store)
+    assert read_json(store, explore.BUILT) is None                 # nothing added: nothing rebuilt
+    check.sweep(store, rebuild=True)
+    assert read_json(store, explore.BUILT)["requirements"] == 1

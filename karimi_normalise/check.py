@@ -535,13 +535,15 @@ def publish(store, job: str, check_out: dict, judge_url: str | None) -> dict:
     return decision
 
 
-def sweep(store=None) -> list[str]:
+def sweep(store=None, rebuild: bool = False) -> list[str]:
     """Every job still queued or running is asked whether it is alive; the dead are marked and reported.
 
     Then the explorer catches up: a checked run with no decision yet (checked
     before the explorer existed, or whose step failed) is decided, and the
     explorer is rebuilt if anything was added. No judge here, so a new
-    requirement's category is `Other` until the next check names it."""
+    requirement's category is `Other` until the next check names it. ``rebuild``
+    rebuilds it even when nothing was added: a change to how it is built
+    (2026-12-01, the floor per category) reaches the site without a new run."""
     store = store or open_store()
     dead = []
     for job in store.jobs():
@@ -555,7 +557,7 @@ def sweep(store=None) -> list[str]:
     try:
         for job in explore.pending(store):
             added += explore.contribute(store, job)["contributed"]
-        if added:
+        if added or rebuild:
             explore.rebuild(store, None)
     except Exception as e:  # noqa: BLE001 - the sweep's first job is the dead runs
         _log("WARNING", event="karimi_explore_failed", step="sweep", error=type(e).__name__)
@@ -626,13 +628,15 @@ def main(argv: list[str] | None = None) -> None:
     g.add_argument("--sweep", action="store_true")
     g.add_argument("--reference", metavar="DICT_VERSION")
     p.add_argument("--judge-url", default=os.environ.get("KARIMI_JUDGE_URL"))
+    # with --sweep: rebuild the explorer even if no run was added (`--args=--sweep,--explore`)
+    p.add_argument("--explore", action="store_true")
     args = p.parse_args(argv)
     if not (args.job or args.sweep or args.reference):
         p.error("one of --job (or KARIMI_JOB_ID), --sweep, --reference")
     if args.reference:
         print(json.dumps(reference(args.reference, args.judge_url or "http://127.0.0.1:8080")["rates"], indent=2))
     elif args.sweep:
-        sweep()
+        sweep(rebuild=args.explore)
     else:
         # Exit 0 whatever the light: a red run is a finding, not a failed check.
         # The alert comes from the log line, not from the execution failing.
