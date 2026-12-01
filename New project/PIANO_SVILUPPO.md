@@ -639,6 +639,19 @@ requisito non è nell'export (50%), parti già escluse da Explore. Quindi è una
 lista più pulita e una lista da leggere, non un filtro di errori. La sweep ora
 ricostruisce Explore anche senza run nuovi (`--sweep --explore`).
 
+**Stesso giorno, regola cambiata: la forma della categoria.** Obiezione della
+persona: il 20% fisso nasconde un quinto anche di una categoria piatta (tutti
+tra 30 e 35 annunci). Ora (`explore.TAIL_RATIO` = 0,5) un requisito esce se ha
+meno della metà degli annunci del requisito tipico della categoria (la
+mediana): una categoria piatta non perde nulla, una con pochi requisiti enormi
+e una coda lunga perde la coda. Non la media: i conteggi sono asimmetrici
+(nelle lingue la media è 1.119, la mediana 154, per l'inglese); non media meno
+una deviazione: in una categoria stretta la deviazione è minima e 30 contro 32
+sembrerebbe lontano. Nessuna soglia in Languages ed Education (ogni requisito
+è una cosa diversa) né in categorie con meno di 20 requisiti
+(`TAIL_MIN_REQUIREMENTS`). Sulle revisioni: 6 requisiti rivisti nella coda,
+troppo pochi per vedere una differenza.
+
 ### Revisione umana e Curator (2026-11-17)
 
 * **Revisione di una persona**: l'unico numero che conta tutti gli errori,
