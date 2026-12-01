@@ -652,6 +652,15 @@ sembrerebbe lontano. Nessuna soglia in Languages ed Education (ogni requisito
 (`TAIL_MIN_REQUIREMENTS`). Sulle revisioni: 6 requisiti rivisti nella coda,
 troppo pochi per vedere una differenza.
 
+**Gli strumenti di produzione nel progetto (2026-12-01).** Il responsabile
+prende in mano rilasci e lotti. Quello che finora girava da copie di lavoro
+fuori dal repo ora sta in `deploy/`: `status.sh` (cosa gira, solo lettura),
+`send_batch.sh N` (un lotto), `release_chain.sh` (il dizionario nuovo in
+locale), `ship.sh` (catena, deploy, versione, lotto) e `New project/rule_diff.py`
+(il confronto prima/dopo delle regole, lotti a scelta). Il manuale è
+`deploy/MANUALE.md`: mappa, procedure, ritorno indietro, trappole, quattro
+livelli di esercizi.
+
 ### Revisione umana e Curator (2026-11-17)
 
 * **Revisione di una persona**: l'unico numero che conta tutti gli errori,
