@@ -679,7 +679,15 @@ tutte lette; le regressioni trovate (maiuscola a inizio frase e lingue lette
 come prodotti, livello perso prima di `track record`, catene con la barra dentro
 parentesi, la decisione del lotto 10 su `structured approach to work`) corrette
 prima del rilascio. 825 test. Strumenti del confronto ora nel progetto
-(`New project/rule_diff.py`).
+(`New project/rule_diff.py`). Dizionario 0.4.6 (parità 99,35%; giudice sui
+nostri dati: gruppi 14% rifiutati contro 7,3% della 0.4.5, temi 9% contro 14%,
+campioni diversi, 37 coppie su 264 in comune), deploy il 2026-12-01 (/health
+0.4.16 / 0.4.6+a23), Explore ricostruito. Il lotto 14 (offset 13000, job
+`aa38075a26553696`) misura la 0.4.16: **giallo 4,51%** (Inspector 2,3, giudice
+gruppi 0,4, giudice topic 1,8), contro 4,34% del lotto 13; sui dati veri il
+giudice rifiuta 2 coppie di gruppo su 40 (verde) e 16 di tema su 100 contro un
+riferimento sceso al 9% (giallo). Requisiti per item 1,99, sopra la banda
+1,91-1,96: le regole nuove dividono di più (barre, liste), forma e non errore.
 
 ### Revisione umana e Curator (2026-11-17)
 
