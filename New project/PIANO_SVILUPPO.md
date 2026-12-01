@@ -624,6 +624,21 @@ giudice gruppi 0,9, giudice topic 1,7), contro 4,04% del lotto 12; giudici
 verdi rispetto al riferimento, canarini 21/21. Sito: font Poppins, viola
 #310a5e e arancio #ff5e36 al posto di blu e rosso; luci di stato invariate.
 
+**Explore: una soglia per categoria (2026-12-01).** Richiesta della persona:
+i requisiti rari non si mostrano, con la soglia calcolata per categoria.
+Regola (`explore.TAIL_SHARE` = 0,20): sopra le soglie fisse (30 annunci, 8
+aziende), il quinto più raro di ogni categoria esce da Explore; soglie oggi tra
+32 (Other) e 46 annunci (Languages), 146 requisiti nascosti su 805. La coda è
+nell'indice (`tail`) e sulla pagina Metrics (sezione 05), con il requisito più
+frequente che il nome contiene, segnato se è di un'altra categoria (`The
+English` → English, `Linux OS` → Linux, `Joy in teamwork` → Teamwork). Misura
+fatta prima, sulle revisioni dei lotti 1-12: la coda **non** sbaglia più del
+resto (5,6% di 36 requisiti rivisti contro 14,8% di 963; Inspector 2,2% contro
+6,1%). Gli errori salgono sotto i 30 annunci (20% degli item) e quando il
+requisito non è nell'export (50%), parti già escluse da Explore. Quindi è una
+lista più pulita e una lista da leggere, non un filtro di errori. La sweep ora
+ricostruisce Explore anche senza run nuovi (`--sweep --explore`).
+
 ### Revisione umana e Curator (2026-11-17)
 
 * **Revisione di una persona**: l'unico numero che conta tutti gli errori,
