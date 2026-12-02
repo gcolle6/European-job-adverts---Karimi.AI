@@ -1,6 +1,6 @@
 {
   "about": "The archivist's catalogue: every kind of error found so far, why it happened, what fixed it and what guards it. Edited by a person; the archivist reads it on every run (archivist.py). No requirement text from Karimi's postings except the short examples a person chose.",
-  "updated": "2026-11-26",
+  "updated": "2026-12-02",
   "entries": [
     {
       "id": "degree_not_read",
@@ -1182,6 +1182,119 @@
       "title": "One named example in brackets replaced its category",
       "cause": "The rule of 2026-11-17 (named examples replace the category) is for a list; one example after e.g. is a requirement beside its category (the user's review of batch 9).",
       "example": "GPU acceleration technologies (e.g. one product) -> only the product"
+    },
+    {
+      "stage": "normalisation",
+      "found": "2026-12-02",
+      "found_by": "agent",
+      "status": "resolved",
+      "resolved_in": "0.4.17",
+      "guard": "tests/test_rules_0417.py::test_the_dot_of_a_name_stays",
+      "rule_files": [
+        "karimi/normalise_req.py"
+      ],
+      "id": "dot_lost",
+      "detector": "dot_lost",
+      "title": "The dot of a name lost",
+      "cause": "A strip of dots and commas at the two ends of a core took the dot of `.NET` whenever the name was cut out of a longer phrase, so one requirement was filed as `NET` and as `.NET`.",
+      "example": "Proficient in .NET 8, with working knowledge of .NET Framework -> 'NET 8, ...'"
+    },
+    {
+      "stage": "splitting",
+      "found": "2026-12-02",
+      "found_by": "agent",
+      "status": "resolved",
+      "resolved_in": "0.4.17",
+      "guard": "tests/test_rules_0417.py::test_or_other_languages_names_nothing",
+      "rule_files": [
+        "karimi/atomise.py"
+      ],
+      "id": "or_other_left",
+      "detector": "or_other_left",
+      "title": "'Or other languages' kept as an ask",
+      "cause": "A list closed by `or other <kind>` was split with the last element left as an item whose only words are the kind: it names nothing.",
+      "example": "Programming skills in Python, Java, or other languages -> a third requirement with an empty key"
+    },
+    {
+      "stage": "normalisation",
+      "found": "2026-12-02",
+      "found_by": "agent",
+      "status": "resolved",
+      "resolved_in": "0.4.17",
+      "guard": "tests/test_rules_0417.py::test_degrees_of_batch_14",
+      "rule_files": [
+        "karimi/atomise.py",
+        "karimi/normalise_req.py"
+      ],
+      "id": "degree_wording_0417",
+      "detector": "degree_not_read",
+      "title": "Degree wordings the rules read as a skill",
+      "cause": "Seven wordings: an adjective before `focus on`, `or equivalent relevant experience in X`, `or foreign equivalent degree`, the same degree written twice by the translator, a dash before the fields, `B.E`/`M.E` with no last dot, `(preferred)` between two degrees, `Bachelor's training +5` for Bac+5, and an enrolment lead before several degrees.",
+      "example": "Bachelor's degree with a strong focus on Economics -> key 'Economics', the degree in `extra`"
+    },
+    {
+      "stage": "splitting",
+      "found": "2026-12-02",
+      "found_by": "agent",
+      "status": "resolved",
+      "resolved_in": "0.4.17",
+      "guard": "tests/test_rules_0417.py::test_a_level_stays_with_its_language",
+      "rule_files": [
+        "karimi/atomise.py"
+      ],
+      "id": "cefr_split_off",
+      "detector": "language_as_skill",
+      "title": "A CEFR level split from its language",
+      "cause": "A level written after a comma, in a bracket or after `minimum` was cut as an item of its own and filed as a requirement (`C1`, `B2`).",
+      "example": "English B2, C1 is a plus -> 'language: English' and 'C1'"
+    },
+    {
+      "stage": "normalisation",
+      "found": "2026-12-02",
+      "found_by": "agent",
+      "status": "resolved",
+      "resolved_in": "0.4.17",
+      "guard": "tests/test_rules_0417.py::test_what_it_is_for_goes_aside",
+      "rule_files": [
+        "karimi/normalise_req.py"
+      ],
+      "id": "purpose_in_key",
+      "detector": "context_left",
+      "title": "What a thing is for left in its key",
+      "cause": "`to ensure ...`, `to enhance ...` after the object stayed in the key: 11 keys in batch 14.",
+      "example": "Experience using AI tools to enhance the development process -> 'AI tools to enhance the development process'"
+    },
+    {
+      "stage": "splitting",
+      "found": "2026-12-02",
+      "found_by": "agent",
+      "status": "resolved",
+      "resolved_in": "0.4.17",
+      "guard": "tests/test_rules_0417.py::test_two_chains_of_names_are_not_crossed",
+      "rule_files": [
+        "karimi/atomise.py"
+      ],
+      "id": "two_slash_chains_crossed",
+      "detector": "comma_in_key",
+      "title": "Two chains of names with slashes crossed",
+      "cause": "Two chains in one ask were multiplied (2x2 = 4 asks, none of them written); each chain is a list, and what the rules cannot separate goes to the language model.",
+      "example": "Java/Kotlin and Spring Boot or Node.js/TypeScript -> four keys each with all the names"
+    },
+    {
+      "stage": "normalisation",
+      "found": "2026-12-02",
+      "found_by": "agent",
+      "status": "resolved",
+      "resolved_in": "0.4.17",
+      "guard": "tests/test_rules_0417.py::test_or_in_similar_roles_does_not_cut_the_role",
+      "rule_files": [
+        "karimi/atomise.py"
+      ],
+      "id": "role_cut_by_similar",
+      "detector": "role_cut",
+      "title": "A role cut by 'or in similar roles'",
+      "cause": "`or in similar (data-focused) roles` after a role made the role parse stop at its last word.",
+      "example": "3+ years as a Data Engineer or in similar roles -> key 'Engineer'"
     }
   ]
 }

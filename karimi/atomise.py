@@ -1153,7 +1153,9 @@ _FRAME_PAIR_RE = re.compile(
     r"^(?P<pre>.*?)\b(?P<h1>knowledge|understanding|experience|expertise|proficiency|command|use)"
     r"\s+(?:and|&|as well as)\s+(?:(?:practical|hands-on|working|good|solid|strong)\s+)?"
     r"(?:use|usage|application|experience|knowledge|understanding|practice|handling|expertise)"
-    r"\s+(?:of|in|with)\s+(?P<obj>.+)$", re.I)
+    # `on`, `about` and `within` since rules 0.4.17: `Knowledge and experience on X` was `Knowledge`
+    # alone, and `experience on X`
+    r"\s+(?:of|in|with|on|about|within)\s+(?P<obj>.+)$", re.I)
 _FRAME_PREP = {"experience": "with", "expertise": "in", "proficiency": "in"}
 _FRAME_PAIR_PRE = {"a", "an", "the", "solid", "strong", "good", "excellent", "deep", "sound", "basic", "proven",
                    "practical", "hands-on", "working", "very", "extensive", "thorough", "in-depth", "advanced",
@@ -1164,7 +1166,8 @@ _FRAME_PAIR_PRE = {"a", "an", "the", "solid", "strong", "good", "excellent", "de
 # Office` is not a degree because nothing degree-shaped follows it. Rules 0.4.2,
 # with the same names in `normalise_req.DEGREES`.
 _DEG_WORD = (r"(?:bachelor(?:'s|’s|s)?|master\s*2(?!\d)|master(?:'s|’s|s)?|b\.?\s?sc\.?|m\.?\s?sc\.?|b\.?\s?a\.?|"
-             r"m\.?\s?a\.?|(?-i:B\.?S\.?|M\.?S\.?|WO|MBO\+?|L3)|b\.\s?e\.|[bm]\.?\s?tech\.?|bba|mca|associate(?:'s|’s)?|"
+             # `B.E/B.Tech`, `M.E`: the last dot is often not written (rules 0.4.17)
+             r"m\.?\s?a\.?|(?-i:B\.?S\.?|M\.?S\.?|WO|MBO\+?|L3)|[bm]\.\s?e\b\.?|[bm]\.?\s?tech\.?|bba|mca|associate(?:'s|’s)?|"
              r"hbo\+?|"
              r"undergraduate|postgraduate|bse|baccalaureate|triennial(?=\s+degree)|bac\s*\+\s*\d|"
              r"b\.?\s?eng\.?|m\.?\s?eng\.?|ph\.?\s?d\.?|doctorate|mba|diploma|licen[cs]e)")
@@ -1204,8 +1207,13 @@ def _degree_parts(core: str) -> list[str] | None:
 
 
 _DEG_UNIT = rf"{_DEG_WORD}(?:\s+degree)?"
+# `Enrolled in a Bachelor's or Master's degree in X`, `Active enrollment in a ...`: the lead says
+# the person is a student, so it stays on every atom (rules 0.4.17; the split had left `Enrolled
+# in a Bachelor's` on its own, a student of no field)
+_STUDENT_LEAD = (r"(?:(?:currently|actively|presently)\s+)?(?:active\s+)?"
+                 r"(?:enrol{1,2}(?:ed|ment)|studying|pursuing|completing)\s+(?:in|for|of|towards?)\s+(?:the\s+|an?\s+)?")
 _DEG_ALT_RE = re.compile(
-    rf"^{_DEG_LEAD}(?P<degs>{_DEG_UNIT}(?:(?:{_DEG_SEP}){_DEG_UNIT})+)"
+    rf"^(?P<stud>{_STUDENT_LEAD})?{_DEG_LEAD}(?P<degs>{_DEG_UNIT}(?:(?:{_DEG_SEP}){_DEG_UNIT})+)"
     # a bracket reaches here masked (`@@0##`, `_atomise_once`)
     # `level`, `training` and `within` since 0.4.4: `HBO+ or WO level within IT`
     r"(?P<tail>(?:\s+(?:degree|diploma|programme|program|level|training|studies))?(?:\s*(?:\([^()]*\)|@@\d+##))?"
@@ -1247,6 +1255,29 @@ def repair_translation(item: str, english: str) -> str:
         return re.sub(r"\bbachelor(?:'s|’s)?(?:\s+degree)?", "High school diploma", english, count=1, flags=re.I)
     # Dutch left in the English by the translator (review of batch 2)
     english = re.sub(r"\bbedrijfsprocessen\b", "business processes", english, flags=re.I)
+    # the Italian `Diploma` is the school-leaving certificate, not a degree (the user's call of
+    # 2026-12-02): the translator wrote `Degree` for it, so each `Diploma` of the item that the
+    # English calls `Degree` is put back, in order (only when the counts agree: `Diploma in X o
+    # Laurea in X` is `Degree ... or Degree ...`, and the first one is the diploma)
+    if english != item and re.search(r"\bdiploma\s+(?:di|in|d['’])|\blaurea\b", item, re.I):
+        marks = re.findall(r"\b(diploma|laurea)\b", item, re.I)
+        spots = list(re.finditer(r"\b(?:degree|diploma)\b", english, re.I))
+        if len(marks) == len(spots):
+            for mark, spot in reversed(list(zip(marks, spots))):
+                # only where the diploma opens its phrase (`Diploma in X`, `... or diploma in X`): a word
+                # in front (`Technical diploma`, `Industrial expert diploma`) would take the marker
+                # as its own and the key with it
+                before = english[:spot.start()].rstrip()
+                if mark.lower() == "diploma" and (not before or re.search(r"(?:\bor|\band|\band/or|[,;/(])$", before, re.I)):
+                    # `Italian Diploma`: the normaliser reads only this one as a Diploma (the French
+                    # `Diplôme` and the Dutch `Diploma` are degrees)
+                    english = english[:spot.start()] + ("Italian Diploma" if spot.group(0)[0].isupper()
+                                                        else "Italian diploma") + english[spot.end():]
+    # the Italian `reperibilità` is being on call, translated `retrievability` (rules 0.4.17, batch 14)
+    if english != item and re.search(r"reperibilit", item, re.I):
+        english = re.sub(r"\bavailability\s+(?:at|to|for)\s+retrievability\b", "Availability for on-call duty", english,
+                         flags=re.I)
+        english = re.sub(r"\bretrievability\b", "on-call duty", english, flags=re.I)
     return english
 
 
@@ -1288,12 +1319,13 @@ def _degree_alternatives(s: str) -> list[str] | None:
     noun = next((n.group(0) for n in (re.search(r"\s+degree$", d, re.I) for d in reversed(degs)) if n), "")
     degs = [d if re.search(r"\s+degree$", d, re.I) else f"{d}{noun}" for d in degs]
     degs = _one_per_level(degs)
+    stud = m.group("stud") or ""
     if len(degs) < 2:
-        return [clean(f"{degs[0]}{m.group('tail')}")] if not SPLIT_RE.search(m.group("field")) \
-            else _split_list(clean(f"{degs[0]}{m.group('tail')}"))
+        return [clean(f"{stud}{degs[0]}{m.group('tail')}")] if not SPLIT_RE.search(m.group("field")) \
+            else _split_list(clean(f"{stud}{degs[0]}{m.group('tail')}"))
     if SPLIT_RE.search(m.group("field")):
-        return [a for d in degs for a in _split_list(clean(f"{d}{m.group('tail')}"))]
-    return [clean(f"{d}{m.group('tail')}") for d in degs]
+        return [a for d in degs for a in _split_list(clean(f"{stud}{d}{m.group('tail')}"))]
+    return [clean(f"{stud}{d}{m.group('tail')}") for d in degs]
 
 
 # Four ways a degree item closes that the rules read as part of the degree.
@@ -1442,6 +1474,93 @@ def _prepare_degrees(segment: str) -> str:
     m = re.match(rf"^(?P<a>{_DEG_WORD}(?:\s+degree)?)\s*/\s*(?P<b>{_DEG_WORD}(?:\s+degree)?)(?=\s)", s, flags=re.I)
     if m and normalise_req._degree(m.group("a"), "") != normalise_req._degree(m.group("b"), ""):
         s = f"{m.group('a')} or {m.group('b')}{s[m.end():]}"
+    return _degrees_0417(s)
+
+
+# rules 0.4.17, batch 14: what an employer adds after a list to say `and the like` names nothing
+# (`Python, Java, or other languages`: the third was an ask with no name), and `or in similar
+# roles` after a role cut the role in two (`Data Engineer or in similar roles` was `Engineer`)
+_OR_OTHER_RE = re.compile(
+    # no preposition inside (`similar roles within financial services` is a setting, not a kind of
+    # tool), and the kind word closes the phrase (`other cloud technologies`, not `other cloud`)
+    r"(?<=\w)(?:,\s*|\s+)(?:or|and)\s+(?:other|similar|related|comparable)\s+"
+    r"(?:(?!(?:in|within|at|for|of|to|with|on|by)\b)[\w-]+\s+){0,3}?"
+    r"(?:languages|frameworks|tools|technologies|platforms|systems|databases|libraries|stacks|methods|"
+    r"methodologies|protocols|standards|products|environments|clouds?|providers|vendors)\b"
+    r"(?=\s*(?:$|[,.;:)]|(?:are|is|as|preferred|desirable|beneficial|for|in|on|with|to|and|or)\b))", re.I)
+_OR_SIMILAR_ROLE_RE = re.compile(
+    r"\s+or\s+in\s+(?:an?\s+)?(?:similar|comparable|analogous|equivalent|related)\s+(?:[\w-]+\s+){0,2}?"
+    # not when a field follows (`... or in a similar role within Identity & Access Management` is two
+    # asks, the batch 7 decision): only the bare tail is taken off
+    r"(?:roles?|positions?|functions?|jobs?)\b(?!\s+(?:within|in|at|for|on|of|across)\b)", re.I)
+
+
+# `one or more databases` is a number, not two alternatives (it was `one databases` and `more
+# databases`), and `, from vision to results` after an ask says how far it reaches, not what
+_ONE_OR_MORE_RE = re.compile(r"\b(?:at\s+least\s+)?(?:one|1)\s+or\s+(?:more|several|many|multiple)"
+                             # `of` then anything (`one or more of Python, Java`); otherwise not before a
+                             # name (`one or more Azure components such as ...`: the list after it was read
+                             # right with the number there)
+                             r"(?:\s+of\s+(?:the\s+)?|\s+(?:the\s+)?(?!(?-i:[A-Z])))"
+                             # not years; not `fields of`, `areas of`
+                             r"(?!(?:years?|yrs?|months?)\b)(?!(?:fields?|areas?|domains?|aspects?|kinds?|types?)\s+of\b)",
+                             re.I)
+_FROM_TO_TAIL_RE = re.compile(r"\s*,\s*(from\s+(?:the\s+)?[\w-]+(?:\s+[\w-]+){0,2}\s+to\s+(?:the\s+)?[\w-]+(?:\s+[\w-]+){0,2})\s*\.?$",
+                              re.I)
+
+
+def _or_other_0417(s: str) -> str:
+    s = _OR_SIMILAR_ROLE_RE.sub("", s)
+    s = _ONE_OR_MORE_RE.sub("", s)
+    # the comma goes, the phrase stays in the ask and the normaliser sets it aside (`_purpose_clause`)
+    s = _FROM_TO_TAIL_RE.sub(r" \1", s)
+    # not when it is the only thing asked: `Experience with other languages` has no list in front
+    return _OR_OTHER_RE.sub("", s)
+
+
+def _degrees_0417(s: str) -> str:
+    """The user's review of batch 14: seven ways a degree was left unread (rules 0.4.17)."""
+    deg = rf"(\b{_DEG_WORD}(?:\s+degree)?)"
+    # `Bachelor's degree with a strong focus on Economics, Business`: the field, as `in` says it
+    s = re.sub(rf"{deg}\s+with\s+(?:an?\s+)?(?:(?:strong|solid|particular|clear|main|primary|special|specific)\s+)?"
+               r"(?:focus|emphasis|concentration)\s+(?:on|in)\s+", r"\1 in ", s, flags=re.I)
+    # `Bachelor's degree or equivalent relevant experience in marketing, education`: the second
+    # route into the job is not a field, the field after it is the degree's
+    s = re.sub(rf"{deg}\s*,?\s+or\s+(?:an?\s+)?(?:(?:equivalent|relevant|comparable|practical|professional|work)\s+){{1,3}}"
+               r"experience\s+(?=in\b)", r"\1 ", s, flags=re.I)
+
+    # `Bachelor's or foreign equivalent degree in X`, `Bachelor's degree or foreign equivalent degree`
+    def _equiv(m: re.Match) -> str:
+        return m.group(1) if re.search(r"degree$", m.group(1), re.I) else f"{m.group(1)} degree"
+
+    s = re.sub(rf"{deg}\s*,?\s+or\s+(?:an?\s+)?(?:(?:foreign|international|comparable|equivalent)\s+){{1,2}}"
+               r"(?:degree|diploma|qualification)\b", _equiv, s, flags=re.I)
+    # the translator writes one degree twice when the French had two words for it (`Diplôme en
+    # informatique ou Licence en informatique`): `Degree in X or Degree in X or Y` is `Degree in X or Y`
+    s = re.sub(r"\b(?P<d>(?:degree|diploma|bachelor(?:['’]s)?|master(?:['’]s)?)\s+(?:degree\s+)?(?:in|of)\s+[^,;]+?)"
+               r"\s+or\s+(?P=d)(?=\s|$|[,;.])", r"\g<d>", s, flags=re.I)
+    # `Degree or Italian diploma in X, Y`: a degree and a diploma are two asks, each with the fields
+    # (the first was left `Degree` with no field, the field went to the diploma alone)
+    s = re.sub(rf"\b((?:{_DEG_WORD}|degree)(?:\s+degree)?)\s+or\s+(Italian\s+diploma)\s+(in|of)\s+([^;]+)$",
+               r"\1 \3 \4; \2 \3 \4", s, flags=re.I)
+    s = re.sub(rf"\b(Italian\s+diploma)\s+or\s+((?:{_DEG_WORD}|degree)(?:\s+degree)?)\s+(in|of)\s+([^;]+)$",
+               r"\1 \3 \4; \2 \3 \4", s, flags=re.I)
+    # two whole degrees joined by `or` (`Diploma in X or Degree in X or Y`) are two asks, the
+    # second keeps its own list; the head-and-list path took the second degree for a field
+    s = re.sub(rf"(\b(?:{_DEG_WORD}|degree)(?:\s+degree)?\s+(?:in|of)\s+[^;,()]+?)\s+or\s+"
+               rf"(?=(?:{_DEG_WORD}|degree)(?:\s+degree)?\s+(?:in|of)\s)", r"\1; ", s, flags=re.I)
+    # `Undergraduate degree — Computer Science, Cyber Security or IT preferred`: the dash says `in`
+    s = re.sub(rf"{deg}\s+[—–]\s+(?=(?-i:[A-Z]))", r"\1 in ", s, flags=re.I)
+    # `PhD (preferred) or MSc in Chemistry, Physics`: a mark between two alternatives of one ask
+    # was kept in the first and the field was then written without `in` (`PhD (preferred) Chemistry`)
+    s = re.sub(rf"{deg}\s*\((?:preferred|desirable|a\s+plus|an?\s+advantage|optional)\)(?=\s+(?:or|and/or)\s)", r"\1", s,
+               flags=re.I)
+    # `A relevant academic degree, such as an M.Sc. in business administration, engineering`:
+    # the generic degree says nothing once the degrees are named
+    s = re.sub(rf"^(?:an?\s+)?(?:(?:relevant|related|academic|university)\s+)*(?:degree|diploma|qualification)s?,?\s+"
+               rf"(?:such\s+as|e\.g\.?|like|for\s+example)\s+(?:an?\s+)?(?={_DEG_WORD}\b)", "", s, flags=re.I)
+    # the translator's `Bachelor's training +5` is the French `Bac+5`
+    s = re.sub(r"\bbachelor(?:['’]s)?\s+(?:degree|training)\s*\+\s*(\d)", r"Bac+\1", s, flags=re.I)
     return s
 
 
@@ -2457,7 +2576,11 @@ _LANGS = (
     "English|German|French|Dutch|Flemish|Italian|Spanish|Portuguese|Swedish|Danish|"
     "Norwegian|Finnish|Polish|Czech|Slovak|Hungarian|Romanian|Bulgarian|Greek|Turkish|"
     "Croatian|Serbian|Slovenian|Lithuanian|Latvian|Estonian|Russian|Ukrainian|Arabic|"
-    "Hebrew|Chinese|Mandarin|Cantonese|Japanese|Korean|Hindi|Luxembourgish|Catalan|Basque")
+    "Hebrew|Chinese|Mandarin|Cantonese|Japanese|Korean|Hindi|Luxembourgish|Catalan|Basque|"
+    # rules 0.4.17, batch 14: `Native-level or fully bilingual Bengali` was filed as the skill `Bengali`
+    "Bengali|Bangla|Urdu|Tamil|Telugu|Persian|Farsi|Vietnamese|Thai|Indonesian|Malay|Tagalog|Filipino|Swahili|"
+    "Afrikaans|Icelandic|Albanian|Macedonian|Bosnian|Maltese|Georgian|Armenian|Punjabi|Gujarati|Marathi|Nepali|"
+    "Sinhala|Amharic|Kurdish|Azerbaijani|Kazakh|Belarusian|Montenegrin")
 _LANG_LIST_RE = re.compile(
     rf"^(?P<pre>.*?)(?:\b(?:both|either)\s+)?(?P<langs>\b(?:{_LANGS})\b"
     rf"(?:\s*,\s*\b(?:{_LANGS})\b)*\s*,?\s+(?:and/or|and|or|&|as well as)\s+\b(?:{_LANGS})\b)"
@@ -3144,6 +3267,36 @@ def _soft_word(word: str) -> bool:
     return bool(_nr.soft_hit(word) or _nr.trait_group(word))
 
 
+# rules 0.4.17, batch 14: a CEFR level (`B2`, `C1/C2`) is how well the language is spoken, so it
+# belongs to the language's atom, where the level column reads it; written after a comma, in a
+# bracket or after `minimum`, it was split off and filed as a requirement of its own (`C1`)
+_CEFR = r"[ABC][12](?:\s*(?:/|,|or|and|-|to)\s*[ABC][12])*"
+_CEFR_BRACKET_RE = re.compile(
+    # two levels or more: one level in a bracket was never split off, and rewriting it took the
+    # `Fluent` of `Fluent Polish and English (minimum B2 level)` away from English
+    rf"(\b{_LANGS_0412}(?:\s+language)?)\s*\(\s*(?:(?:minimum|min\.?|at\s+least)\s+)?(?P<lv>[ABC][12])(?:\s*(?:/|,|or|and|-|to)\s*"
+    r"[ABC][12])+(?:\s+level)?\s*\)", re.I)
+_CEFR_FRAGMENT_RE = re.compile(
+    rf"^(?:[\w\s-]{{0,60}}?\b(?:in|at|of)\s+)?(?:with\s+)?(?:an?\s+)?(?:(?:at\s+)?(?:minimum|min\.?|least)\s+(?:of\s+)?)?"
+    rf"(?P<lv>{_CEFR})(?:\s+level)?(?:\s+(?:equivalent|or\s+higher|or\s+above))?"
+    r"(?:\s+(?:is|are)\s+(?:an?\s+)?(?:plus|preferred|required|desirable|asset|advantage))?\s*\.?$", re.I)
+
+
+def _cefr_merge(atoms: list[str]) -> list[str]:
+    """`English B2`, `C1 is a plus` -> `English B2`: a level with no language joins the language before it."""
+    out: list[str] = []
+    for a in atoms:
+        m = _CEFR_FRAGMENT_RE.match(a.strip())
+        if m and not re.search(_LANGS_0412, a, re.I):
+            lang = next((i for i in range(len(out) - 1, -1, -1) if re.search(rf"\b{_LANGS_0412}\b", out[i], re.I)), None)
+            if lang is not None:
+                if not re.search(r"\b[ABC][12]\b", out[lang]):
+                    out[lang] = f"{out[lang].rstrip(' .')} {re.split(r'[^A-Za-z0-9]+', m.group('lv'))[0].upper()}"
+                continue
+        out.append(a)
+    return out
+
+
 def _review_0416(s: str) -> str:
     """The user's review of batch 13, in the segment before it is split (rules 0.4.16)."""
     # [80] `An AI-first mindset: you use AI tools daily ...`: after a colon, a sentence to the
@@ -3749,6 +3902,14 @@ def _atomise(segment: str) -> list[str]:
         segment = _YEARS_OR_MORE_RE.sub(r"\1+ \2", segment)
         # the translator writes `Master ' s degree` (batch 4: 13 items not read)
         segment = re.sub(r"(\w)\s+['’]\s*s\b", r"\1's", segment)
+        # rules 0.4.17, batch 14: two chains of names in one ask (`Java/Kotlin and Spring Boot or
+        # Node.js/TypeScript`) were crossed, four asks none of which was written: each chain is a
+        # list, and what the rules cannot split of it goes to the language model, not to the table
+        if len(_NAME_CHAIN_RE.findall(segment)) >= 2:
+            segment = _NAME_CHAIN_RE.sub(lambda m: re.sub(r"\s*/\s*", ", ", m.group(0)), segment)
+        # `English language (B2 or C1 level)`: the level goes next to the language, not into a list
+        segment = _CEFR_BRACKET_RE.sub(lambda m: f"{m.group(1)} {m.group('lv').upper()}", segment)
+        segment = _or_other_0417(segment)
         if _DEG_ANY_RE.search(segment):
             segment = _DEGREE_SLASH_FIELDS_RE.sub(lambda m: m.group(0).replace("/", " or "), segment)
         whole = _review_045_split(segment)
@@ -3801,6 +3962,7 @@ def _atomise(segment: str) -> list[str]:
         # many times the employer typed it.
         seen: set[str] = set()
         out = [a for a in out if not (normalise(a) in seen or seen.add(normalise(a)))]
+        out = _cefr_merge(out)
     return out
 
 
@@ -3969,7 +4131,13 @@ def route(segment: str) -> tuple[list[str], str]:
         # The rules removed a bracket on purpose (`ECOSYSTEM_RE`): what is left
         # is read for compounds, not the bracket's commas.
         return pieces, "llm" if needs_llm(pieces[0], pieces) else "single"
-    return pieces, "llm" if needs_llm(segment, pieces) else "single"
+    if config.SPLIT_REPAIRS and pieces and re.search(r"\b[ABC][12]\b", segment) and re.search(r"\b[ABC][12]\b", pieces[0]) \
+            and re.search(rf"\b{_LANGS_0412}\b", segment, re.I):
+        # the level fragments were joined to their language (`_cefr_merge`): the comma that was
+        # there is gone, what is left is read for compounds
+        return pieces, "llm" if needs_llm(pieces[0], pieces) else "single"
+    # what `_or_other_0417` took off (`or in similar roles`) is not a compound the rules missed
+    return pieces, "llm" if needs_llm(_or_other_0417(segment) if config.SPLIT_REPAIRS else segment, pieces) else "single"
 
 
 def segments(must_have: str) -> list[str]:

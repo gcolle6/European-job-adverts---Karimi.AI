@@ -766,6 +766,59 @@ Format: version · date · what changed · how it was measured.
   inside brackets (`Linux administration (RHEL/CentOS/Ubuntu)` counted Linux
   three times), the batch 10 decision on `structured approach to work` kept.
   825 tests.
+- **0.4.17** · 2026-12-02 · our own reading of batch 14 (rules 0.4.16; the
+  user's review of it is still to come), plus two calls of the user the same
+  day. Found by the inspector, the explorer and two random readings of 45
+  items; one rule per kind, each with a control. *Degrees*: `with a strong
+  focus on X` is `in X`; `or equivalent relevant experience in X` and `or
+  foreign equivalent degree` say nothing of a field; `an advanced degree
+  without experience` is a degree; a dash before the fields says `in`
+  (`Undergraduate degree — Computer Science, Cyber Security`); `(preferred)`
+  between two alternatives is not part of the field; `such as an M.Sc. in X, Y`
+  names the degree; `B.E` and `M.E` need no last dot; `Bachelor's training
+  +5` is Bac+5 and so is `Advanced Computer Science Training Bac+5`; `Enrolled
+  in a Bachelor's or Master's degree in X` is a student of X, once (the lead
+  stays on every atom); `Degree in X or Degree in X or Y` is two (the
+  translator wrote one degree twice); two whole degrees joined by `or` are two
+  asks. *The user's calls*: the Italian `Diploma` is the school-leaving
+  certificate, stays `Diploma` and is a requirement different from `Degree`
+  (`repair_translation` writes `Italian Diploma` only where the Italian says
+  `diploma` and the translator `degree`, and only where it opens its phrase;
+  the French `Diplôme`, the Finnish `Diplomi-insinööri` and the Dutch `Diploma`
+  stay degrees); `relational SQL` and `Relational database` stay whole and are
+  not the soft skill `relational skills`. *Language*: a CEFR level split off
+  its language (`English B2, C1 is a plus`, `min. B2`, a bracket of two levels)
+  joins it; 30 more languages (`Bengali`, `Hindi`...); `the English` loses its
+  article; `Easy to communicate in English` is English. *Names*: the dot of
+  `.NET` stays when a name is cut out of a phrase; `Data Domain` is a product;
+  `R&D` is a department; two chains of names with slashes (`Java/Kotlin and
+  Spring Boot or Node.js/TypeScript`) are no longer crossed (four asks none of
+  them written) and what the rules cannot separate goes to the language
+  model; `Azure cloud projects` is Azure. *Not asks*: `or other languages`,
+  `or similar planning and tracking tools`, `or in similar roles` after a role
+  are taken off (not before a preposition, and the kind word must close the
+  phrase); `one or more databases` is a number (not before a name, not
+  `fields of`, not years); what a thing is for (`to ensure ...`, `to enhance
+  ...`, `from vision to results`) goes to `extra` (not from a trait, not from
+  a compound); `requiring height of view` loses `requiring`; `Interests for X`
+  is an interest; `Knowledge and experience on X` is one ask; `reperibilità`
+  is on-call duty, not `retrievability`. *Measured*: 3,000 items of batch 14,
+  33 change; 3,000 of batches 1-13, 24; every line read. Regressions found by
+  that reading and fixed before release: the `Diploma` label taking the French
+  `Diplôme (Bac+3)`, the Finnish and Dutch ones; `or other cloud technologies`
+  cut at `cloud` and leaving `Ceph technologies`; `one or more Azure components
+  such as ...` and `one or more fields of ..., including ...` losing their
+  list (5 asks became 1, 4 became 1); `Fluent Polish and English (minimum B2
+  level)` losing `Fluent` on English; `or similar roles within financial
+  services` taken off; the name `Engineering` left after a purpose was cut from
+  a compound; `Industrial expert diploma` getting the marker inside its phrase.
+  Not handled: `&` between names (`PowerMax & Data Domain`, `ETL & Informatica`)
+  until the user gives a rule; `Diploma o Laurea` when the translator kept
+  only one of the two words; the marker `is a plus` after a list with a
+  removed `or other X` stays on the last item left. One more regression, found
+  by the whole suite: `or in a similar role within Identity & Access
+  Management` is two asks (the batch 7 decision), so `or in similar roles` is
+  taken off only when no field follows. 882 tests.
 
 ## Dictionary
 

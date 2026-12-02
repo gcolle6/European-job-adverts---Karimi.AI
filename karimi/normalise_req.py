@@ -149,6 +149,9 @@ def normalise_requirement(atom: str, translated: bool) -> str:
     out = re.sub(r"^operating\s+knowledge\b", "Working knowledge", out, flags=re.I)
     # rules 0.4.16, batch 13 [64]: `Well-versed in SQL` is the frame `versed`, a good level
     out = re.sub(r"^(?:(?:be|being)\s+)?well[- ]versed\b", "Versed", out, flags=re.I)
+    # rules 0.4.17, batch 14: `..., requiring height of view`: a participle of the sentence that
+    # was around the list, left in front of what it asked for
+    out = re.sub(r"^(?:requiring|needing|demanding|calling\s+for)\s+(?=\S)", "", out, flags=re.I)
     # `Be familiar with Eth` (rules 0.4.4, batch 3): `Be` was the core
     out = _BE_FRAME_RE.sub("", out)
     out = out[:1].upper() + out[1:] if out != atom else out
@@ -257,7 +260,8 @@ DEGREES = [
     # `BS` and `MS` only in capitals: `MS Office` (`atomise._DEG_WORD`).
     # Rules 0.4.3, from batch 2: the French `L3` (third year of the licence),
     # `BSE`, the Canadian `Baccalaureate` and the Italian `triennial degree`.
-    (r"bachelor(?:['’`´]s|s['’`´]?)?|b\.?\s?sc\.?|b\.?\s?a\.?|(?-i:B\.?S\.?)|b\.\s?e\.|b[.-]?\s?tech\.?|bba|b\.?\s?eng\.?|"
+    # `B.E/B.Tech`: the second dot is often not written (rules 0.4.17)
+    (r"bachelor(?:['’`´]s|s['’`´]?)?|b\.?\s?sc\.?|b\.?\s?a\.?|(?-i:B\.?S\.?)|b\.\s?e\b\.?|b[.-]?\s?tech\.?|bba|b\.?\s?eng\.?|"
      r"undergraduate|licen[cs]e|laurea triennale|hbo\+?|(?-i:L3)|bse|baccalaureate|triennial(?=\s+degree)|"
      # rules 0.4.6: the translator's Italian `Laurea triennale`
      r"three-year(?=\s+degree)|"
@@ -265,6 +269,7 @@ DEGREES = [
      r"higher\s+professional\s+education", "bachelor"),
     # `Master 2`, the French second year of the master (rules 0.4.3)
     (r"master\s*2(?!\d)|master(?:['’`´]s|s['’`´]?)?|m\.?\s?sc\.?|m\.?\s?a\.?|(?-i:M\.?S\.?)|m\.?\s?tech\.?|mca|m\.?\s?eng\.?|"
+     r"m\.\s?e\b\.?|"
      r"post[-\s]?graduate|diplom|laurea magistrale", "master"),
     (r"ph\.?\s?d\.?|doctorate|doctoral|doktor(?:at)?", "phd"),
     (r"mba", "mba"),
@@ -284,7 +289,7 @@ DEGREES = [
      r"|$)|(?-i:MBO)",
      "degree"),
     (r"(?:university\s+|academic\s+|engineer(?:ing)?\s+|technical\s+|college\s+|higher\s+|national\s+|post-?secondary\s+|"
-     r"vocational\s+)?(?:degree|diploma|"
+     r"vocational\s+|italian\s+)?(?:degree|diploma|"
      r"studies|study|education|qualification|graduate)", "degree"),
 ]
 _DEGREE_ALT = "|".join(f"(?:{p})" for p, _ in DEGREES)
@@ -307,7 +312,9 @@ _EDU_RE = re.compile(
     # the translator's Dutch `richting`; `within`, `with preference for`, a
     # dash before `preferably` (0.4.4)
     r"(?:in|of|on|en|within|towards?|in\s+the\s+direction\s+of|with\s+(?:a\s+)?preference\s+for|"
-    r"with\s+(?:an?\s+)?(?:speciali[sz]ation|focus|major|concentration|emphasis)\s+(?:in|on))\s+"
+    # `with a strong focus on` too (rules 0.4.17): the adjective stopped the field being read
+    r"with\s+(?:an?\s+)?(?:(?:strong|solid|particular|clear|main|primary|special|specific)\s+)?"
+    r"(?:speciali[sz]ation|focus|major|concentration|emphasis)\s+(?:in|on))\s+"
     r"(?:the\s+)?(?:field\s+of\s+)?(?P<field>.+)$",
     re.I)
 # A bracket after a bare degree names it again or says nothing of a field
@@ -332,7 +339,7 @@ _EDU_CAPFIELD_RE = re.compile(
     r"(?P<field>(?-i:[A-Z])[\w&+-]*(?:\s+(?-i:[A-Z&])[\w&+-]*){0,3})$", re.I)
 _STUDENT_RE = re.compile(r"\b(?:ongoing|current|currently|enrolled|pursuing|final[- ]year|following|completing|"
                          r"studying|entering|obtaining|"
-                         r"taking|candidate|last\s+year|enrolment)\b",
+                         r"taking|candidate|last\s+year|enrol{1,2}ment|enrol{1,2}ed)\b",
                          re.I)
 _BAC_STEP = {2: "degree", 3: "bachelor", 4: "master", 5: "master", 6: "master", 7: "master", 8: "phd"}
 # `Master of Science in Physics`: `of Science` names the degree, not the field (rules 0.4.1)
@@ -409,8 +416,21 @@ def _education(text: str) -> dict | None:
     # combination of equivalent experience`
     text = re.sub(r"\s+from\s+(?:an?\s+|the\s+)?(?:[\w-]+\s+){0,4}?(?:school|university|college|institution|institute)s?"
                   r"(?:\s*,?\s*(?:or\s+)?(?:[\w-]+\s+){0,2}(?:school|university|college)s?)*\b", "", text, flags=re.I)
-    text = re.sub(r"\s*,?\s+or\s+(?:an?\s+)?(?:acceptable\s+)?(?:combination\s+of\s+)?(?:equivalent|relevant|comparable)"
+    # `or equivalent relevant experience in X`: two words of the same kind before `experience` (0.4.17)
+    text = re.sub(r"\s*,?\s+or\s+(?:an?\s+)?(?:acceptable\s+)?(?:combination\s+of\s+)?(?:(?:equivalent|relevant|comparable)\s+)*"
+                  r"(?:equivalent|relevant|comparable)"
                   r"(?:\s+in)?\s+(?:(?:professional|work|practical|industry)\s+)?experience.*$", "", text, flags=re.I)
+    # rules 0.4.17, batch 14: the translator's `Bachelor's training +5` is `Bac+5`, and it writes the
+    # field in front when the French did: `Advanced Computer Science Training Bac+5`
+    text = re.sub(r"\bbachelor(?:['’]s)?\s+(?:degree|training)\s*\+\s*(\d)", r"Bac+\1", text, flags=re.I)
+
+    def _bac_after(m: re.Match) -> str:
+        return m.group(0) if _DEGREE_START_RE.match(m.group("f")) else f"{m.group('b')} in {m.group('f')}"
+
+    text = re.sub(r"^(?:(?:advanced|higher)\s+)?(?P<f>[A-Za-z][\w&-]*(?:\s+[\w&-]+){0,3}?)\s+(?:training|degree|diploma)\s+"
+                  r"(?P<b>bac\s*\+\s*\d)\s*$", _bac_after, text, flags=re.I)
+    # `an advanced degree without experience`: what it is without is not the degree
+    text = re.sub(r"\s+without\s+(?:any\s+|prior\s+|relevant\s+)?(?:work\s+)?experience\b", "", text, flags=re.I)
     st = re.match(r"^(?:an?\s+)?(?:(?:current|currently|enrolled|university|undergraduate|graduate|final[- ]year|"
                   r"last[- ]year|master['’]?s?|bachelor['’]?s?)\s+)*students?\s+(?:in|of)\s+(?:the\s+)?(?P<f>[^\W\d_].*)$",
                   text.strip(" ."), re.I)
@@ -491,6 +511,13 @@ def _education(text: str) -> dict | None:
     # 2026-11-11): `Master in Business` and `Bachelor in Business` are two, and
     # every spelling of one degree is that degree (`MSc`, `M.Sc.`, `Master's`).
     label = DEGREE_LABEL[degree]
+    # rules 0.4.17, the user's call of 2026-12-02: the Italian `Diploma` is the school-leaving
+    # certificate, not a degree. It stays `Diploma`, a requirement different from `Degree`
+    # (the level column still says `degree`: no new level for the tables downstream)
+    # Only the one `repair_translation` marks (`Italian Diploma`): the French `Diplôme`, the
+    # Finnish `Diplomi-insinööri` and the Dutch `Diploma` are degrees, and stay so.
+    if degree == "degree" and re.search(r"\bitalian\s+diploma\b", m.group("deg"), re.I):
+        label = "Diploma"
     if degree == "school":
         # one school-leaving diploma, whatever its stream (rules 0.4.7)
         return {"head": m.group("deg").strip(), "head_group": "education", "degree": degree, "core": label,
@@ -520,7 +547,9 @@ _EDU_PRE = {"a", "an", "the", "any", "completed", "complete", "finished", "succe
             "very", "two-year", "three-year", "four-year", "one-year", "full-time", "part-time", "majoring",
             # rules 0.4.8, batch 6
             "wo", "hbo", "entering", "studying", "process", "obtaining", "holder", "typically", "requires",
-            "require", "such", "an"}
+            "require", "such", "an",
+            # rules 0.4.17, batch 14: `Qualified to Master's degree level`, `Active enrollment in a`
+            "qualified", "active", "actively", "enrollment", "presently"}
 # Degree and evidence words in front of the head: a small closed class.
 LEVEL_WORDS = {
     "basic": "basic", "first": "basic", "some": "basic", "initial": "basic", "fundamental": "basic",
@@ -781,7 +810,9 @@ _WEAK_OBJECT = {"technical", "work", "working", "business", "professional", "pra
                 "architectural", "consulting", "delivery"}
 # names that are categories: the word in front of them is part of what is asked
 # (`conversational AI`, `edge AI deployments` are not the AI skill)
-_CATEGORY_NAMES = {"AI", "ML", "AI/ML", "BI", "UX", "UI", "API", "APIs", "IoT", "NLP", "LLM", "LLMs", "OT", "QA"}
+_CATEGORY_NAMES = {"AI", "ML", "AI/ML", "BI", "UX", "UI", "API", "APIs", "IoT", "NLP", "LLM", "LLMs", "OT", "QA",
+                   # rules 0.4.17: a department, not a product (`planning IT infrastructure in an R&D environment`)
+                   "R&D"}
 # names with a small word inside, whole as written
 _NAME_WITH_SMALL_WORD_RE = re.compile(r"Ruby on Rails|Infrastructure as Code|Software as a Service|"
                                       # rules 0.4.16, batch 13 [12]: `Object-oriented programming` is one
@@ -924,7 +955,8 @@ def first_per_key(keys: list[str]) -> list[bool]:
 # Rules 0.4.5, from the user's review of batch 3 (2026-11-18): what is asked
 # is the thing, not the frame around it. Each rule moves what it takes off to
 # `extra`, so nothing is lost for the level and context analyses.
-_INTEREST_RE = re.compile(r"^(?:(?:demonstrated|strong|genuine|keen|real)\s+)?interest\s+(?:in|for)\s+(?:the\s+)?(?=\S)",
+# `Interests for X` (rules 0.4.17): the translator writes the plural, and the whole ask was dropped
+_INTEREST_RE = re.compile(r"^(?:(?:demonstrated|strong|genuine|keen|real)\s+)?interests?\s+(?:in|for)\s+(?:the\s+)?(?=\S)",
                           re.I)
 _THROUGH_RE = re.compile(r"^(?P<x>.+?)\s+(?P<y>through\s+.+)$", re.I)
 _FOCUS_RE = re.compile(r"^(?P<y>.+?)\s+with\s+(?:an?\s+)?(?:(?:strong|clear|particular)\s+)?focus\s+on\s+(?P<x>.+)$",
@@ -1182,6 +1214,9 @@ def _review_045(core: str) -> tuple[str, str]:
                                                                 re.I):
         m = None
         c = re.sub(r"^(?:an?|the)\s+", "", c, flags=re.I)
+    # `Data Domain` is a product (Dell), not data in a domain (rules 0.4.17, batch 14)
+    if m and m.group("y").lower() == "domain" and re.search(r"(?:^|&\s|,\s|\bdell\s+(?:emc\s+)?)data$", m.group("x"), re.I):
+        m = None
     if m:
         c, moved = m.group("x"), moved + [m.group("y")]
     m = _NAME_FOR_RE.match(c)
@@ -1199,7 +1234,45 @@ def _review_045(core: str) -> tuple[str, str]:
     m = _GERUND_PAIR_RE.match(c)
     if m:
         c, moved = c[m.end():], moved + [m.group().strip()]
-    return c.strip(" ,.;:"), " ".join(moved)
+    return _tidy(c, " ,.;:"), " ".join(moved)
+
+
+_PURPOSE_RE = re.compile(
+    r"^(?P<x>\S.*?\S)\s+(?P<y>(?:in\s+order\s+)?to\s+(?:ensure|enhance|improve|increase|reduce|support|enable|drive|"
+    r"accelerate|optimi[sz]e|maximi[sz]e|minimi[sz]e|streamline|facilitate|achieve|maintain|boost|speed\s+up)\b.*|"
+    # how far it reaches, not what it is: `piloting complex missions from vision to results`
+    r"from\s+(?:the\s+)?[\w-]+(?:\s+[\w-]+){0,2}\s+to\s+(?:the\s+)?[\w-]+(?:\s+[\w-]+){0,2})$", re.I)
+_ATTITUDE_END_RE = re.compile(r"(?:willingness|ability|readiness|desire|motivation|commitment|drive|passion|eagerness|aim|"
+                              r"goal|ambition|capacity|capability|able|ready|willing|keen|eager|focus)$", re.I)
+
+
+def _purpose_clause(core: str) -> tuple[str, str]:
+    """`AI tools to enhance the development process` -> `AI tools`, `to enhance the development process`.
+
+    What a thing is used for says nothing of which thing it is (batch 14: 11 keys ended in `to
+    ensure ...`). Not when little would be left (one word), not a trait (`Willingness to improve`:
+    the improving is the ask), and not after a word that makes the clause the ask."""
+    m = _PURPOSE_RE.match(core.strip())
+    if not m:
+        return core, ""
+    x = m.group("x")
+    if len(x.split()) < 2 and not _name_runs(x):
+        return core, ""
+    # a compound the splitter could not separate: cutting its tail leaves a name that is not the ask
+    if re.search(r"\b(?:and|or)\b|,", x):
+        return core, ""
+    if _ATTITUDE_END_RE.search(x) or soft_hit(x) or trait_group(x):
+        return core, ""
+    return x.strip(" ,;:"), m.group("y").strip(" ,.;:")
+
+
+def _tidy(s: str, chars: str = " ,.;:") -> str:
+    """`s.strip(chars)`, except that a dot opening a name stays: `.NET Core`, `.js`.
+
+    The strip took the dot of `.NET` whenever a name was cut out of a longer phrase, so one
+    requirement was filed as `NET` and `.NET` (batch 14: `Proficient in .NET 8, ...`)."""
+    keep = "." if re.match(r"\.[A-Za-z]", s.lstrip(chars.replace(".", ""))) else ""
+    return keep + s.strip(chars)
 
 
 _CONTEXT_046_RE = re.compile(
@@ -1208,6 +1281,8 @@ _CONTEXT_046_RE = re.compile(
 # a word after the thing that adds nothing: `SQL Domain`, `Data Analytics Methodologies`,
 # `Python software development`, `testing domain`
 _GENERIC_046_RE = re.compile(r"^(?P<x>.+?)\s+(?P<y>domain|methodolog(?:y|ies)|software\s+development|concepts|"
+                             # `Azure cloud projects` is Azure (rules 0.4.17, batch 14)
+                             r"cloud\s+projects?|"
                              r"server\s+environments?|landscapes?|ecosystems?)$", re.I)
 # `SonarQube for CI/CD and code quality`: the name, and what it is for
 _NAME_FOR_RE = re.compile(r"^(?!(?:Eye|Bias|Appetite|Desire|Passion|Love|Flair|Talent|Feel|Nose|Knack|Hunger|Drive|"
@@ -1408,7 +1483,7 @@ def decompose(text: str) -> dict:
         fm = re.match(r"^(?P<obj>.+?)\s+for\s+(?P<why>.+)$", core)
         if fm and _named(fm.group("obj")) and not _named(fm.group("why")):
             core, extra = fm.group("obj"), " ".join(x for x in (extra, f"for {fm.group('why')}") if x)
-        core = re.sub(r"^(?:the|a|an)\s+", "", core.strip(" ,.:-"), flags=re.I)
+        core = re.sub(r"^(?:the|a|an)\s+", "", _tidy(core, " ,.:-"), flags=re.I)
         # A preposition in front means the head was found inside a longer
         # phrase (`Analytical mindset with the ability to ...`): not a frame.
         if any(w.lower() in ("with", "of", "in", "for", "to", "on") for w in object_words):
@@ -1493,7 +1568,8 @@ def decompose(text: str) -> dict:
                                    or re.fullmatch(r"[ABCabc][12]", w) for w in words):
             lang_core = langs.pop()
     if _LANG_ONLY_RE.match(lang_core):
-        out.update(head_group="language", core=lang_core.title(),
+        # `the English language`: the article is not part of the name (rules 0.4.17, batch 14)
+        out.update(head_group="language", core=re.sub(r"^The\s+", "", lang_core.title()),
                    modes=mm.group(0).strip().lower() if mm else "")
         if spoken and spoken.group("how") and not out["level"]:
             out.update(level="strong", level_words=spoken.group("how").lower())
@@ -1560,6 +1636,10 @@ def decompose(text: str) -> dict:
         out["core"], moved = _review_045(out["core"])
         if moved:
             out["extra"] = " ".join(x for x in (out["extra"], moved) if x)
+        # rules 0.4.17, batch 14: what the thing is for stays in the context column, not in the key
+        out["core"], purpose = _purpose_clause(out["core"])
+        if purpose:
+            out["extra"] = " ".join(x for x in (out["extra"], purpose) if x)
         held = _name_runs(out["extra"])
         if re.search(r"\b(?:affinity|literacy|savvy)\b", out["core"], re.I) and len(held) == 1:
             # `IT affinity (SQL knowledge)` is SQL (review of batch 4)
@@ -1609,10 +1689,13 @@ def decompose(text: str) -> dict:
             out["core"] = re.sub(r"\s+for\s+(?:business|work)\s+(?:purposes|reasons|needs)$", "", out["core"],
                                  flags=re.I)
             runs = []
+        # `relational SQL`, `Relational database` are one thing, apart from the soft skill `relational
+        # skills` (the user's call of 2026-12-02): the name rule left `SQL` or `Relational` (rules 0.4.17)
         if len(runs) == 1 and runs[0].replace(".", "") != bare.replace(".", "") \
                 and not runs[0][:1].islower() \
                 and re.search(r"(?<![\w/&.+#-])[a-z]", bare) \
                 and not _NAME_WITH_SMALL_WORD_RE.fullmatch(bare) \
+                and not re.fullmatch(r"(?:the\s+)?relational\s+(?:sql|databases?|data)", bare, re.I) \
                 and not re.search(r"\blicen[cs]e\s+[A-Z]\b", bare) \
                 and not re.search(r"\b(?:permit|visa|citizenship|nationality|residency|residence|clearance|"
                                   r"passport)s?\b", bare, re.I) \
@@ -1705,7 +1788,10 @@ _LANG_FILLER = {
     "nivel",
     # rules 0.4.8, batch 6: `English language familiarity at min. B2`, `German on B2 level`, `at a desired
     # B2 level`, `second national language`, `at communicative level`
-    "familiarity", "on", "desired", "national", "second", "communicative", "min.", "conversation"}
+    "familiarity", "on", "desired", "national", "second", "communicative", "min.", "conversation",
+    # rules 0.4.17, batch 14: `Native-level or fully bilingual Bengali, written and spoken`,
+    # `Easy to communicate in English`
+    "bilingual", "fully", "completely", "easy", "easily", "ease"}
 _LANG_NOISE_RE = re.compile(
     r"\b(?:is\s+(?:a\s+(?:strong\s+|big\s+)?plus|an?\s+(?:asset|advantage)|desirable|preferred|required|mandatory)|"
     r"required|mandatory|preferred|essential|"

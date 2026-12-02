@@ -689,6 +689,35 @@ giudice rifiuta 2 coppie di gruppo su 40 (verde) e 16 di tema su 100 contro un
 riferimento sceso al 9% (giallo). Requisiti per item 1,99, sopra la banda
 1,91-1,96: le regole nuove dividono di più (barre, liste), forma e non errore.
 
+**Giro del lotto 14 → regole 0.4.17 (2026-12-02), prima della revisione della
+persona.** Gli errori del lotto 14 cercati noi: le 705 righe di
+`batch_errors.py` (Inspector 16 tipi, Explorer 9), poi due letture a caso di 45
+item. Sulla route `rules` (12.540 requisiti) c'erano 57 titoli di studio non
+letti, 45 elenchi con virgole nella chiave, 21 con il contesto rimasto; la
+route `llm` (1.477) resta in attesa del via per l'LLM. Una regola per tipo, con
+controllo, in `tests/test_rules_0417.py` (60 test). Titoli: `with a strong focus
+on`, `or equivalent relevant experience in X`, `or foreign equivalent`, trattino
+prima dei campi, `(preferred)` fra alternative, `M.Sc.` dopo `such as`, `B.E`
+senza ultimo punto, `Bachelor's training +5`, `Enrolled in a Bachelor's or
+Master's` (uno studente, una volta), `Degree in X or Degree in X`. Due
+decisioni dell'utente lo stesso giorno: **il `Diploma` italiano è il diploma
+delle superiori, resta `Diploma` e diverso da `Degree`** (la riparazione scrive
+`Italian Diploma` solo dove l'italiano dice diploma e il traduttore degree, e
+solo se apre la frase; il francese `Diplôme`, il finlandese e l'olandese
+restano degree), e **`relational SQL` / `Relational database` restano interi e
+diversi dalla soft skill `relational skills`**. Poi: livello CEFR unito alla
+sua lingua, 30 lingue in più, `.NET` col punto, `or other languages` e `or in
+similar roles` tolti, `one or more databases` un numero, lo scopo (`to ensure
+...`) in `extra`, due catene di nomi con `/` non più incrociate. Rilevatori
+nuovi per l'Inspector: `dot_lost`, `or_other_left`; sette voci nel catalogo
+dell'Archivista. **Misura**: `rule_diff` su 3.000 item del lotto 14 (33
+cambiano) e su 3.000 dei lotti 1-13 (24), ogni riga letta; regressioni trovate
+così e corrette prima del rilascio (Diploma sul francese, `Ceph technologies`,
+perdita degli elenchi con `one or more Azure components such as`, `Fluent`
+perso sull'inglese, `Italian` dentro la frase del diploma). Non fatto: `&` fra
+nomi (`PowerMax & Data Domain`) finché non c'è una regola. Il deploy e il
+lotto 15 li lancia la persona (modalità tutor).
+
 ### Revisione umana e Curator (2026-11-17)
 
 * **Revisione di una persona**: l'unico numero che conta tutti gli errori,

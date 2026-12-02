@@ -130,6 +130,9 @@ CAUSES = {
     "names_slashed": "two languages or tools joined by a slash, one requirement instead of two",
     "named_tail_left": "a second frame with its own names kept after the first ('X with experience in Y')",
     "certification_key": "'certification' as the requirement, the certified name left aside",
+    # rules 0.4.17, from our reading of batch 14
+    "dot_lost": "the dot of a name lost, '.NET' filed as 'NET' beside '.NET'",
+    "or_other_left": "'or other languages' kept as a requirement with no name in it",
     "other": "no rule names it",
 }
 
@@ -448,6 +451,9 @@ INSPECTOR_DETECTORS = {
     "names_slashed": ("splitting", "merged"),
     "named_tail_left": ("splitting", "merged"),
     "certification_key": ("normalisation", "object_lost"),
+    # rules 0.4.17, from our reading of batch 14
+    "dot_lost": ("normalisation", "word_kept"),
+    "or_other_left": ("splitting", "fragment"),
 }
 
 
@@ -608,7 +614,26 @@ def inspector_flag(r: dict) -> str | None:
         hit = None
     return translation_flag(r) or degree_flag(r) or hit or optional_flag(r) or word_kept_flag(r) \
         or shape_flag(r) or review_flag(r) or review7_flag(r) or review8_flag(r) or object_flag(r) \
-        or review5_flag(r)
+        or review5_flag(r) or review17_flag(r)
+
+
+# Rules 0.4.17, from our reading of batch 14: two shapes no detector saw.
+_DOT_NAME_RE = re.compile(r"(?<![\w.])\.((?:NET|net|js|JS)\w*)")
+_OTHER_KIND_RE = re.compile(r"\bother\s+(?:[\w-]+\s+){0,2}(?:languages|frameworks|tools|technologies|platforms|"
+                            r"systems|databases|libraries|stacks|services)\b", re.I)
+
+
+def review17_flag(r: dict) -> str | None:
+    """`dot_lost`: `.NET` filed as `NET` (the strip took the dot of a name cut out of a phrase);
+    `or_other_left`: `or other languages` kept as an ask with no name in it."""
+    atom = r.get("atom") or ""
+    core = (r.get("core") or "").strip()
+    m = _DOT_NAME_RE.search(atom)
+    if m and re.match(rf"{re.escape(m.group(1))}\b", core):
+        return "dot_lost"
+    if _OTHER_KIND_RE.search(atom) and (not core or re.match(r"other\b", core, re.I)) and not r_space(r):
+        return "or_other_left"
+    return None
 
 
 _LEVEL_AS_CORE_RE = re.compile(
