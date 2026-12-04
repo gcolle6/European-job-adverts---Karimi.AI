@@ -251,9 +251,13 @@ OBJ_MERGES = {
 # Names of earlier reviews, found by the same check and moved on the user's call (2026-12-04):
 # `Data science` sat in `data engineering`, `Solution architecture` in the trait `solution
 # oriented`, `AI tools` and `AI engineering` in `ai`.
+# Part D of the review (the user, 2026-12-04): D29 Cloudera and Cloudflare sat in the topic `cloud`;
+# D21 the energy sector and D22 the technical training, named by rules 0.4.19, are not the trait
+# `energy` or the skill `training` they shared a topic with.
 OWN_ENTRY = {"Webhooks", "Trust services", "Backend development", "Embedded systems", "Operating systems",
              "Product ownership", "AI agents", "Managing senior stakeholders",
-             "Data science", "Solution architecture", "AI tools", "AI engineering"}
+             "Data science", "Solution architecture", "AI tools", "AI engineering",
+             "Cloudera", "Cloudflare", "Energy sector", "Technical training"}
 # Names the rules write in their known spelling, so the frozen dictionary can place them: an
 # acronym in brackets counts as a name no known core carries, and `Identity and access
 # management (IAM)` came out `nuovo`, with no topic, so the explorer dropped it. A reader sees
@@ -265,6 +269,24 @@ SHOWN_AS = {
     "it service management": "IT service management (ITSM)",
     "product lifecycle management": "Product lifecycle management (PLM)",
 }
+# Part B of the review (the user, 2026-12-04): the entry is right, its name is not. Keyed by the name
+# the explorer would show, so a new dictionary with other topic names still finds it. Read on each
+# entry's items first: `Dynamics` is the trait `dynamic` (0 of 77 rows Microsoft Dynamics) and
+# `Licensing` is software in 57% of rows, so neither was renamed as proposed.
+RENAMED = {
+    "AI coding tools": "AI tools", "Messaging": "Messaging systems", "Share": "Knowledge sharing", "Sharing": "Knowledge sharing",
+    "Model production": "Production systems", "Data environments": "Data structures",
+    "Technical training in telecommunications": "Technical training", "Engineering training": "Technical training",
+    "Configuration": "Configuration management", "Quantitative": "Quantitative analysis",
+    "Mechanical": "Mechanical engineering", "Pharmaceutical skills": "Pharmaceutical industry",
+    "Legal skills": "Legislation", "Microsoft": "Microsoft technologies", "IOS": "iOS", "Dbt": "dbt",
+    "A/B": "A/B testing", "Supplier": "Supplier management",
+    "Currently enrolled in Computer Science": "Student in Computer Science",
+}
+# Part C (and D19): names that are no requirement, not shown (`By` is `or equivalent by experience`,
+# `B2` a level cut from its language, `In` from `working in or with X`); `And` was the topic of debris
+# `leergier` (GENERIC), here by its name too, for a dictionary that calls it otherwise
+DROPPED_NAMES = {"By", "B2", "B2+", "Subject", "Support", "Science", "And", "In"}
 
 
 @lru_cache(maxsize=None)
@@ -498,6 +520,7 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
            .sort_values(["n", "req_core"], ascending=[False, True]).drop_duplicates("obj"))
     names = {o: SHOWN_AS.get(o) or normalise_req.display(sp, c)
              for o, sp, c in zip(top.obj, top.req_space, top.req_core)}
+    names = {o: RENAMED.get(n, n) for o, n in names.items()}
     # Two topics shown under one name are one requirement to a reader (`Responsibility`
     # twice, 2026-11-26): the smaller joins the larger, and the counts are made again.
     first: dict[str, str] = {}
@@ -511,6 +534,12 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
     if join and not _named_once:
         rows = [{**r, "r": [[join.get(q[0], q[0]), *q[1:]] for q in r["r"]]} for r in rows]
         return aggregate(rows, categorise, source, _named_once=True)
+    # what the review dropped by its name (part C): not shown, not in the floors, not in `with`
+    drop = [o for o in kept.index if names.get(o, o) in DROPPED_NAMES]
+    if drop:
+        kept = kept.drop(index=drop)
+        pa = pa[~pa.obj.isin(drop)]
+        ad_sets = {o: s for o, s in ad_sets.items() if o not in drop}
     space = dict(zip(top.obj, top.req_space))
     category = dict(zip(kept.index, categorise([names.get(o, o) for o in kept.index],
                                                [space.get(o, "") for o in kept.index])))

@@ -103,6 +103,21 @@ OVERRIDES = {
     "Customer-facing role": "Soft skills", "Engineering school": EDUCATION,
     "Data science": "Data & AI", "AI tools": "Data & AI", "AI engineering": "Data & AI",
     "Solution architecture": "Software engineering",
+    # part B of the review (the user, 2026-12-04): the renamed entries, and the categories it moved
+    "Messaging systems": "Software engineering", "Knowledge sharing": "Soft skills",
+    "Production systems": "Software engineering", "Technical training": EDUCATION,
+    "Quantitative analysis": "Data & AI", "Mechanical engineering": "Business & industry",
+    "Pharmaceutical industry": "Business & industry", "Legislation": "Business & industry",
+    "Microsoft technologies": "Tools & business software", "iOS": "Software engineering", "dbt": "Data & AI",
+    "A/B testing": "Data & AI", "Supplier management": "Business & industry",
+    "Student in Computer Science": EDUCATION, "Vocational training": EDUCATION,
+    "Completed commercial training": EDUCATION, "University entrance qualification": EDUCATION,
+    "Real-time systems": "Software engineering", "SPI": "Security & networks", "R&D": "Business & industry",
+    "Detection engineering": "Security & networks", "MCP": "Data & AI", "MacOS": "Cloud & DevOps",
+    "Linux/Unix": "Cloud & DevOps", "SRE": "Cloud & DevOps", "PCS": "Tools & business software",
+    "Computer": "Tools & business software",
+    # part D: D29 its own entries, D21 the sector
+    "Cloudera": "Data & AI", "Cloudflare": "Cloud & DevOps", "Energy sector": "Business & industry",
 }
 _RETRY = 5   # names the model left unanswered are asked again, five at a time
 # What each category holds, for the model: the seeds above are examples, this is the rule.

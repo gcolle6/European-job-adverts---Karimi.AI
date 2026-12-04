@@ -88,7 +88,7 @@ def test_a_passing_run_adds_to_the_explorer_and_a_failing_one_does_not(tmp_path)
     store.write_text(explore.BASE, "".join(json.dumps(r) + "\n" for r in base))
     explore.rebuild(store)
     names = {r["name"] for r in read_json(store, explore.INDEX)["requirements"]}
-    assert "Python" in names and "Dbt" not in names          # dbt: 20 adverts, under the floor of 30
+    assert "Python" in names and "dbt" not in names          # dbt: 20 adverts, under the floor of 30 (B11: `dbt`)
 
     _run(store, "aaaaaaaaaaaaaaaa", 15, "dbt", GOOD, ids="dbt")
     d = explore.contribute(store, "aaaaaaaaaaaaaaaa")
@@ -96,7 +96,7 @@ def test_a_passing_run_adds_to_the_explorer_and_a_failing_one_does_not(tmp_path)
     explore.rebuild(store)
     ix = read_json(store, explore.INDEX)
     by = {r["name"]: r for r in ix["requirements"]}
-    assert by["Dbt"]["ads"] == 35                              # a new requirement, once enough adverts ask
+    assert by["dbt"]["ads"] == 35                              # a new requirement, once enough adverts ask
     assert ix["source"]["from"] == {"export": 60, "runs": 15, "run_jobs": 1}
     assert "x and y" not in {r["name"].lower() for r in ix["requirements"]}
 
@@ -108,10 +108,10 @@ def test_a_passing_run_adds_to_the_explorer_and_a_failing_one_does_not(tmp_path)
     assert not refused["contributed"] and "judge" in refused["why"]
     explore.rebuild(store)
     by = {r["name"]: r for r in read_json(store, explore.INDEX)["requirements"]}
-    assert by["Dbt"]["ads"] == 35 and "Rust" not in by
+    assert by["dbt"]["ads"] == 35 and "Rust" not in by
     built = read_json(store, explore.BUILT)
     assert [d["contributed"] for d in built["decisions"]] == [True, True, False]
-    assert read_json(store, explore.REQUIREMENTS)[by["Dbt"]["id"]]["roles"][0]["role"] == "Data Engineer"
+    assert read_json(store, explore.REQUIREMENTS)[by["dbt"]["id"]]["roles"][0]["role"] == "Data Engineer"
     assert explore.summary(store)["requirements"] == len(by)
 
 
