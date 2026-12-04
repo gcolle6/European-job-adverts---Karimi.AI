@@ -254,10 +254,15 @@ OBJ_MERGES = {
 # Part D of the review (the user, 2026-12-04): D29 Cloudera and Cloudflare sat in the topic `cloud`;
 # D21 the energy sector and D22 the technical training, named by rules 0.4.19, are not the trait
 # `energy` or the skill `training` they shared a topic with.
+# The same check on dictionary 0.4.7 (rules 0.4.18, 2026-12-04): its clustering placed four names
+# elsewhere: `Cloud-native architectures` in `cloud platforms` (66 rows), `Customer-facing role` in
+# `customer-centric mindset` (74), `Engineering school` in `engineering`, dropped as generic (16),
+# `Frontend development` in `backend development` (82, the mirror of the 0.4.6 placement).
 OWN_ENTRY = {"Webhooks", "Trust services", "Backend development", "Embedded systems", "Operating systems",
              "Product ownership", "AI agents", "Managing senior stakeholders",
              "Data science", "Solution architecture", "AI tools", "AI engineering",
-             "Cloudera", "Cloudflare", "Energy sector", "Technical training"}
+             "Cloudera", "Cloudflare", "Energy sector", "Technical training",
+             "Cloud-native architectures", "Customer-facing role", "Engineering school", "Frontend development"}
 # Names the rules write in their known spelling, so the frozen dictionary can place them: an
 # acronym in brackets counts as a name no known core carries, and `Identity and access
 # management (IAM)` came out `nuovo`, with no topic, so the explorer dropped it. A reader sees
@@ -277,6 +282,8 @@ RENAMED = {
     "AI coding tools": "AI tools", "Messaging": "Messaging systems", "Share": "Knowledge sharing", "Sharing": "Knowledge sharing",
     "Model production": "Production systems", "Data environments": "Data structures",
     "Technical training in telecommunications": "Technical training", "Engineering training": "Technical training",
+    # the same entry, named by another wording in dictionary 0.4.7
+    "Training in engineering": "Technical training",
     "Configuration": "Configuration management", "Quantitative": "Quantitative analysis",
     "Mechanical": "Mechanical engineering", "Pharmaceutical skills": "Pharmaceutical industry",
     "Legal skills": "Legislation", "Microsoft": "Microsoft technologies", "IOS": "iOS", "Dbt": "dbt",

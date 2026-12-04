@@ -58,6 +58,21 @@ def test_d29_cloudera_and_cloudflare_leave_the_topic_cloud(core, entry):
     assert explore._merge_q(explore._req(r))[0] == entry
 
 
+@pytest.mark.parametrize("core,topic,entry", [
+    # where dictionary 0.4.7 placed four names the rules write (2026-12-04)
+    ("Cloud-native architectures", "cloud platforms", "cloud-native architectures"),
+    ("Customer-facing role", "customer-centric mindset", "customer-facing role"),
+    ("Engineering school", "engineering", "engineering school"),
+    ("Frontend development", "backend development", "frontend development"),
+])
+def test_names_dictionary_047_placed_elsewhere_are_their_own_entry(core, topic, entry):
+    r = {"counted": True, "route": "rules", "req_topic": topic, "match": "known", "core": core, "space": ""}
+    assert explore.keep(r) is None                      # `engineering` is generic: kept all the same
+    assert explore._merge_q(explore._req(r))[0] == entry
+    # control: Backend development itself stays where it is
+    assert explore._merge_q(explore._req({**r, "core": "Backend development"}))[0] == "backend development"
+
+
 def test_the_categories_the_review_set():
     names = ["Messaging systems", "Knowledge sharing", "Technical training", "Vocational training", "SRE", "SPI",
              "R&D", "Linux/Unix", "Student in Computer Science"]

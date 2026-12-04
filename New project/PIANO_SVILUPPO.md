@@ -729,8 +729,17 @@ parentesi uscivano `nuovo` e sparivano da Explore (ora nome conosciuto + sigla s
 mostrata); alcuni nomi finivano nel tema sbagliato (Backend in Frontend, Embedded
 systems scartato come generico, Data science in Data engineering): **decide la
 regola, non il dizionario** (`OWN_ENTRY`); la soglia per categoria, con meno varianti
-piccole, nascondeva 26 voci vere: **0,4 della mediana** (decisione della persona). Da
-fare: B, C, D della revisione; i nuovi D28-D34.
+piccole, nascondeva 26 voci vere: **0,4 della mediana** (decisione della persona).
+
+**Stesso giorno, seconda parte.** B e C della revisione (solo Explore, per nome mostrato;
+"Dynamics" e "Licensing" non rinominati dopo aver letto gli item), D29; le regole D in
+0.4.19 sul ramo `rules-0419`, per il giro con il dizionario 0.4.8. **Catena 0.4.18 /
+dizionario 0.4.7**: girate due catene insieme (la persona dal suo terminale, io dal mio);
+il dizionario 0.4.7 è stato congelato dalla sua, con la sorgente identica al byte a quella
+della catena completa; parity (99,3%), quality, check ed explore rifatti a mano. Sul
+dizionario 0.4.7 quattro nomi finivano altrove (Cloud-native architectures, Customer-facing
+role, Frontend development, Engineering school): in `OWN_ENTRY`. Da fare: deploy (passo 20),
+la base di Explore nel bucket, il lotto 15; poi il giro 0.4.19.
 
 ### Revisione umana e Curator (2026-11-17)
 

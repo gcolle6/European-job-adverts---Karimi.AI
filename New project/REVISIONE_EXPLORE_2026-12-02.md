@@ -50,6 +50,20 @@ voce mostrata sparisce e ne tornano 17 (Swift, Penetration testing). Fra quelle 
 **"And"** (39), un tema di scarti (`leergier`: and, combine, winform, prompt, vault): eliminato,
 in GENERIC, con il sì della persona (**C6**).
 
+**B, C, D — decisioni del 4 dicembre (seconda parte).** La persona: **B sì su tutte**, tranne
+la B12 (**una voce sola, "Business Analyst"**: anche "business analysis" finisce lì); **C:
+eliminare**; **D: rintracciare la regola, cambiarla, ottenere il risultato giusto**.
+* B e C sono solo Explore (`explore.RENAMED`, `DROPPED_NAMES`, `categories.OVERRIDES`), per
+  nome mostrato, così valgono anche con il dizionario nuovo. Rilette sugli item prima di
+  applicarle: **"Dynamics" non è Microsoft Dynamics** (0 righe su 77: è il tratto "dynamic",
+  più "dynamics" della meccanica e "dynamic routing") e **"Licensing" è software solo nel 57%**
+  (autorità, dati, accordi di ricerca): tutte e due **non rinominate**. B6 e B7 hanno un
+  nome solo, *Technical training*. Commit `a349ba9`, con le regole 0.4.18.
+* D (regole 0.4.19, ramo `rules-0419`, prossimo giro con il dizionario 0.4.8): già lette
+  giuste dalle regole di oggi e sistemate quando si rilegge l'export: D2, D3, D4, D11, D15,
+  D17, D18, D23, D25. Regola nuova per: D1, D5-D10, D12, D14, D16, D19-D22, D24, D26, D27,
+  D30-D34, B12. D29 solo Explore (con B e C). D13 e D28 fatte con la 0.4.18.
+
 Nuovi da ri-analizzare (D): **D28** webhooks dentro "web" (fatto: hanno la loro voce),
 **D29** Cloudera e Cloudflare dentro "cloud", **D30** lauree in comunicazione/media dentro
 telecomunicazioni, **D31** `Trusted with Agile/Scrum…` = il tedesco *vertraut mit* tradotto
