@@ -1150,13 +1150,19 @@ def _merge_purposes(items: list[str]) -> list[str]:
 
 
 _FRAME_PAIR_RE = re.compile(
-    r"^(?P<pre>.*?)\b(?P<h1>knowledge|understanding|experience|expertise|proficiency|command|use)"
-    r"\s+(?:and|&|as well as)\s+(?:(?:practical|hands-on|working|good|solid|strong)\s+)?"
-    r"(?:use|usage|application|experience|knowledge|understanding|practice|handling|expertise)"
+    r"^(?P<pre>.*?)\b(?P<h1>knowledge|understanding|experience|expertise|proficiency|command|use|"
+    # rules 0.4.19 (D12 of the explorer's review): `Affinity with or knowledge of security systems`
+    # was `Affinity` alone and `security systems`: the first frame may have its preposition, and
+    # the two may be alternatives
+    r"affinity|familiarity|interest)(?:\s+(?:with|for|in|of|on))?"
+    r"\s+(?:and/or|and|&|as well as|or)\s+(?:(?:practical|hands-on|working|good|solid|strong)\s+)?"
+    r"(?P<h2>use|usage|application|experience|knowledge|understanding|practice|handling|expertise|familiarity|"
+    r"affinity)"
     # `on`, `about` and `within` since rules 0.4.17: `Knowledge and experience on X` was `Knowledge`
     # alone, and `experience on X`
-    r"\s+(?:of|in|with|on|about|within)\s+(?P<obj>.+)$", re.I)
-_FRAME_PREP = {"experience": "with", "expertise": "in", "proficiency": "in"}
+    r"\s+(?P<p2>of|in|with|on|about|within|for)\s+(?P<obj>.+)$", re.I)
+_FRAME_PREP = {"experience": "with", "expertise": "in", "proficiency": "in", "affinity": "with",
+               "familiarity": "with", "interest": "in"}
 _FRAME_PAIR_PRE = {"a", "an", "the", "solid", "strong", "good", "excellent", "deep", "sound", "basic", "proven",
                    "practical", "hands-on", "working", "very", "extensive", "thorough", "in-depth", "advanced",
                    "demonstrated", "previous", "prior", "relevant", "first", "some"}
@@ -1278,6 +1284,10 @@ def repair_translation(item: str, english: str) -> str:
         english = re.sub(r"\bavailability\s+(?:at|to|for)\s+retrievability\b", "Availability for on-call duty", english,
                          flags=re.I)
         english = re.sub(r"\bretrievability\b", "on-call duty", english, flags=re.I)
+    # the Dutch `hbo- of wo-opleiding` (a degree of a university of applied sciences or of a
+    # university) came out `vocational training` (rules 0.4.19, read on the rule_diff of part D)
+    if english != item and re.search(r"\b(?:hbo|wo)-?\s*(?:of\s+wo-?\s*|en/of\s+wo-?\s*)?opleiding", item, re.I):
+        english = re.sub(r"\bvocational\s+training\b", "HBO or WO degree", english, count=1, flags=re.I)
     return english
 
 
@@ -1758,8 +1768,12 @@ def _split_list(s: str) -> list[str]:
             # `Solid knowledge and use of SQL`: two frame nouns over one object
             # are one ask, as coordinated verbs are (2026-10-29); the first frame
             # keeps the object. Rules 0.3.0, from the 2026-11-09 trial.
-            h1 = m.group("h1")
-            s = clean(f"{m.group('pre')}{h1} {_FRAME_PREP.get(h1.lower(), 'of')} {m.group('obj')}")
+            h1, prep = m.group("h1"), _FRAME_PREP.get(m.group("h1").lower(), "of")
+            if h1.lower() in ("affinity", "interest"):
+                # the second frame says what is asked: `Affinity with or knowledge of X` is
+                # knowledge of X (rules 0.4.19, D12); `Affinity with X` stayed the key
+                h1, prep = m.group("h2"), m.group("p2")
+            s = clean(f"{m.group('pre')}{h1} {prep} {m.group('obj')}")
             if not SPLIT_RE.search(m.group("obj")):
                 return _one(s)
     if _use_pos() and SALES_PATTERNS:
@@ -3637,7 +3651,13 @@ def _review_045_rewrite(segment: str) -> str:
     # [23] `Currently enrolled in a Master's program at an engineering school`: a master in engineering
     s = re.sub(r"\b(master|bachelor)['’]?s?\s+program(?:me)?\b", r"\1's degree", s, flags=re.I)
     s = re.sub(r"^(?:currently\s+)?enrolled\s+in\s+an?\s+(?=(?:master|bachelor)'s\s+degree)", "", s, flags=re.I)
-    s = re.sub(r"\s+(?:at|from|in)\s+an?\s+engineering\s+school\b", " in Engineering", s, flags=re.I)
+    # rules 0.4.19 (D34): after a degree only; `Graduated from an engineering school` alone is the
+    # engineering school (E9, the user's call of 2026-12-04), not `Graduated in Engineering`
+    if _DEG_ANY_RE.search(re.split(r"\s+(?:at|from|in)\s+an?\s+engineering\s+school\b", s, maxsplit=1, flags=re.I)[0]):
+        s = re.sub(r"\s+(?:at|from|in)\s+an?\s+engineering\s+school\b", " in Engineering", s, flags=re.I)
+    else:
+        s = re.sub(r"^(?:(?:a\s+)?graduated?|alumn(?:us|a|i))\s+(?:from|of)\s+an?\s+engineering\s+school\b",
+                   "Engineering school", s, flags=re.I)
     # the agents on batch 8: `Doctor's degree` (17 rows) is a PhD
     s = re.sub(r"\bdoctor['’]?s?\s+degree\b|\bdoctoral\s+degree\b|\bdoctorate(?:\s+degree)?\b", "PhD", s, flags=re.I)
     s = re.sub(r"^(?:currently\s+)?enrolled\s+(?:\(\s*(?:full|part)[- ]time\s*\)\s+|(?:full|part)[- ]time\s+)?in\s+an?\s+"
@@ -3897,6 +3917,37 @@ def _clause_split(segment: str) -> list[str] | None:
     return [x for x in parts if x] if len([x for x in parts if x]) > 1 else None
 
 
+# Rules 0.4.19, part D of the explorer's review (the user, 2026-12-04): what the explorer showed
+# under a word that names nothing.
+# D19: `Experience working in or with GSI companies` left `in` alone as an ask: two prepositions
+# as alternatives over one object are one, the second kept
+_PREP_ALT_RE = re.compile(r"\b(?:in|with|on|at|for|within|from)\s+(?:and/or|or|and)\s+(in|with|on|at|for|within|from)\b",
+                          re.I)
+# D14: working on one's own and in a team are two asks, autonomy and teamwork
+# (`Work both autonomously and as part of a team` was kept whole; `Team-player who works well in
+# a global team and independently` left `... works well in independently`)
+_SOLO_AND_TEAM_RE = re.compile(r"\b(?P<v>work(?:ing)?|operate|operating)\s+(?:both\s+)?(?P<a>independently|autonomously)\s+"
+                               r"(?:and|as\s+well\s+as)\s+(?P<b>(?:as\s+part\s+of\s+a\s+team|in\s+(?:a\s+)?teams?|"
+                               r"collaboratively|within\s+a\s+team)(?:\s+(?:environment|setting|context))?)\b", re.I)
+_TEAM_AND_SOLO_RE = re.compile(r"\b(?P<v>work(?:ing)?|operate|operating)\s+(?:both\s+)?(?P<b>(?:as\s+part\s+of\s+a\s+team|"
+                               r"in\s+(?:a\s+)?teams?|collaboratively|within\s+a\s+team)(?:\s+(?:environment|setting|context))?)\s+"
+                               r"(?:and|as\s+well\s+as)\s+"
+                               r"(?P<a>independently|autonomously)\b", re.I)
+_PLAYER_AND_SOLO_RE = re.compile(r"(?P<t>\bteam[\s-]?player\s+who\s+works?\s+well\s+in\s+an?\s+[\w-]+\s+team)\s+and\s+"
+                                 r"(?:also\s+)?(?:independently|autonomously)\b", re.I)
+
+
+def _review_0419(s: str) -> str:
+    s = _PREP_ALT_RE.sub(r"\1", s)
+    # a semicolon, not a comma: after a comma the head went over the second ask too
+    # (`Team-player who works well in work independently`), or the two were not split at all.
+    # The team half is written `teamwork`: `working as part of a team` lost `working as` to the
+    # rule of roles (`working as a data engineer`), and `work in a team` its verb to a frame
+    s = _SOLO_AND_TEAM_RE.sub(lambda m: f"{m.group('v')} {m.group('a')}; teamwork", s)
+    s = _TEAM_AND_SOLO_RE.sub(lambda m: f"teamwork; {m.group('v')} {m.group('a')}", s)
+    return _PLAYER_AND_SOLO_RE.sub(r"\g<t>; work independently", s)
+
+
 def _atomise(segment: str) -> list[str]:
     if config.SPLIT_REPAIRS:
         segment = _YEARS_OR_MORE_RE.sub(r"\1+ \2", segment)
@@ -3910,6 +3961,7 @@ def _atomise(segment: str) -> list[str]:
         # `English language (B2 or C1 level)`: the level goes next to the language, not into a list
         segment = _CEFR_BRACKET_RE.sub(lambda m: f"{m.group(1)} {m.group('lv').upper()}", segment)
         segment = _or_other_0417(segment)
+        segment = _review_0419(segment)
         if _DEG_ANY_RE.search(segment):
             segment = _DEGREE_SLASH_FIELDS_RE.sub(lambda m: m.group(0).replace("/", " or "), segment)
         whole = _review_045_split(segment)

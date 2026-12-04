@@ -872,6 +872,46 @@ Format: version · date · what changed · how it was measured.
   rules reached the wrong entry in 17 of 98 cases of a new batch: the tests on
   the rules alone did not show it, sending the names through the dictionary
   did. 1,113 tests.
+- **0.4.19** · 2026-12-04 · part D of the explorer's review (the user's call:
+  find the rule, change it, get the right result), and B12. Entries named by
+  a word that names nothing, because a rule or the translator lost the
+  requirement inside. *The translator's words* (`MT_FIXES`): `Trusted with`
+  is the German `Vertraut mit`, familiar with (D31); `Standby for` is
+  `Bereitschaft`, willingness (D5); `Self-employment` is `Selbstständigkeit`
+  (D6); `Mind.` before a number is `mindestens`, at least (D7); `Relationship
+  databases` are relational (D8); `IC/CD` is CI/CD (D9); `Convincing power` is
+  persuasiveness (D20); `sens du détail` (D24); and in `repair_translation`
+  the Dutch `hbo- of wo-opleiding`, translated `vocational training`, is an HBO
+  or WO degree. *Reading*: the address to the reader goes (D1: `You're
+  comfortable with Python` is Python, `You have a Bachelor's in X` a degree);
+  what one is available for is the ask (D10: travel, on-call duty); two frames
+  over one object, alternatives too, are one ask (D12: `Affinity with or
+  knowledge of X`); working alone and in a team are two asks (D14); the kind of
+  work on a named thing goes aside (D16: `Support for Dynamics 365`); two
+  prepositions as alternatives are one (D19: `working in or with X` left
+  `in`); the energy sector (D21) and the technical training (D22) are not the
+  trait or the skill they shared a topic with; `Graduated in X` and `Tertiary
+  degree in X` are degrees (D26), `Graduated from an engineering school` the
+  engineering school (D34, as E9); a degree in communications engineering or
+  technology is in Telecommunications, for a degree the rules read only (D30:
+  the stored topic holds media degrees too); a first word in -ing or -driven,
+  or `Trust`, opens a phrase and is no name (D32: `Test-driven development`
+  was `Test-driven`); `Comfortable working with data` is the affinity with
+  data (D33, A9); `PCs` are personal computers, not the PCS system (D27);
+  `powerquery` is Power Query (D20); business analysis is the Business Analyst
+  entry (B12, the user's call); `looking` names nothing. Already read right by
+  0.4.16-0.4.18, so fixed by reading the export again: D2, D3, D4, D11, D15,
+  D17, D18, D23, D25. *Measured*: `rule_diff` on 4,000 items of batches 1-15
+  against 0.4.18: 38 change, 15 only by the name, 23 read one by one and
+  intended (degrees recovered, frames resolved, `autonomy` and `teamwork`
+  split, `Relationship databases` no longer interpersonal). Two regressions
+  found by that reading and fixed: `vocational training` taken as Technical
+  training (it is its own entry, B14, and the Dutch degree); `within a team
+  environment` left `teamwork environment`. One side effect kept: aspects in
+  brackets after a product stay with it (`Azure expertise (IAM/RBAC, Policies,
+  Tagging, ...)`), the reading of 2026-12-01. Every name the rules write sent
+  through dictionary 0.4.7: 128, 3 not reaching their entry (the near-synonyms
+  left on purpose). 1,172 tests, and the two gates that read the local data.
 
 ## Dictionary
 

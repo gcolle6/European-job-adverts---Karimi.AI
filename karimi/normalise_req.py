@@ -55,6 +55,27 @@ MT_FIXES = [
     # rules 0.4.14: the Italian `Dimestichezza nella` came out `Dimixing in` (review of batch 11)
     (r"^dimixing\s+(?:in|with)\b", "familiarity with"),
     (r"\bdimixing\b", "familiarity"),
+    # rules 0.4.19, part D of the explorer's review (the user, 2026-12-04): the translator's words.
+    # D31 the German `Vertraut mit` (familiar with) came out `Trusted with`
+    (r"^trusted\s+with\b", "familiar with"),
+    # D5 `Bereitschaft` (willingness) came out `Standby` in front of what one is willing to do
+    (r"^stand-?by\s+(?:for|to)\s+(?:(?:frequent|occasional|regular|national|international)\s+)?(?:business\s+)?"
+     r"(?:trips?|travel(?:s|ling)?)\b", "willingness to travel"),
+    (r"^stand-?by\s+(?:for|to)\s+(?:further\s+)?(?:development|training|education|learning)\b", "willingness to learn"),
+    (r"^stand-?by\s+(?:for|to)\s+(?:shift\s+work|shifts|work\s+in\s+shifts)\b", "willingness to work in shifts"),
+    (r"^stand-?by\s+(?:for|to)\b", "willingness to"),
+    # D6 `Selbstständigkeit` (autonomy) came out `Self-employment`
+    (r"\bself-employment\b", "independence"),
+    # D7 `Mind.` is `mindestens`, at least, in front of a number
+    (r"^mind\.?\s+(?=\d)", "at least "),
+    # D8 the French `bases de données relationnelles` came out `relationship databases`
+    (r"\brelationship\s+(databases?|data\s?bases?|models?|schemas?)\b", r"relational \1"),
+    # D9 the French `CI/CD` came out `IC/CD`
+    (r"\bIC/CD\b", "CI/CD"),
+    # D20 the German `Überzeugungskraft` came out `Convincing power`
+    (r"\bconvincing\s+power\b", "persuasiveness"),
+    # D24 the French `sens du détail`, left untranslated
+    (r"\bsens\s+du\s+d[ée]tails?\b", "attention to detail"),
 ]
 _MT_FIXES = [(re.compile(p, re.I), r) for p, r in MT_FIXES]
 
@@ -138,6 +159,24 @@ def experience_with(text: str) -> str:
 
 _BE_FRAME_RE = re.compile(r"^(?:be|being|are|i\s*['’]?\s*m|i\s+am)\s+(?=(?:familiar|proficient|fluent|comfortable|experienced|skilled|"
                           r"knowledgeable|able)\b)", re.I)
+# Rules 0.4.19, part D of the explorer's review (the user, 2026-12-04), D1: an item written to the
+# reader asks for what follows the address (`You're comfortable with Python`, `You have 5+ years of
+# experience in X`, `Your passion for data`); `You` was the key and Python went aside
+_YOU_RE = re.compile(r"^(?:you\s*['’]?\s*(?:re|ve)|you\s+(?:are|have|possess|bring|own|hold|show|demonstrate|enjoy|love|"
+                     r"like|thrive|know|speak|master|(?:will|should|must|would|can|could)\s+(?:have|be|bring|possess))|"
+                     r"your)\s+(?=\S)", re.I)
+# D10: what one is available for is the ask (`Availability for travel` was `Availability`)
+_AVAIL_TRAVEL_RE = re.compile(r"^(?:availability|available|readiness|ready|disponibility)\s+(?:to|for)\s+(?:(?:occasional|"
+                              r"frequent|regular|weekly|monthly|international|national|domestic|business)\s+)*"
+                              r"(?:travel(?:s|ling|ing)?|trips?|business\s+trips?)\b", re.I)
+_AVAIL_ONCALL_RE = re.compile(r"^(?:availability|available|readiness|ready|willing(?:ness)?)\s+(?:to|for)\s+(?:be\s+|work\s+)?"
+                              r"(?:on[- ]call|stand-?by|on\s+stand-?by)(?:\s+(?:duty|duties|rotations?|service|shifts?|"
+                              r"basis))?\b", re.I)
+# D16: `Support for Dynamics 365`: the named thing is the ask, the kind of work aside (an aspect of
+# a product is the product, the user's reading of 2026-12-01); `Support` was the key
+_ASPECT_OF_NAME_RE = re.compile(r"^(?:(?:technical|application|functional|operational)\s+)?(support|maintenance|"
+                                r"administration|configuration|customi[sz]ation|implementation|migration|operation)\s+"
+                                r"(?:for|of|on)\s+(?P<obj>(?-i:[A-Z0-9])[\w./+#-]*(?:\s+[\w./+#-]+){0,3})$", re.I)
 
 
 def normalise_requirement(atom: str, translated: bool) -> str:
@@ -152,6 +191,20 @@ def normalise_requirement(atom: str, translated: bool) -> str:
     # rules 0.4.17, batch 14: `..., requiring height of view`: a participle of the sentence that
     # was around the list, left in front of what it asked for
     out = re.sub(r"^(?:requiring|needing|demanding|calling\s+for)\s+(?=\S)", "", out, flags=re.I)
+    # rules 0.4.19, part D of the explorer's review: D1 the address to the reader; D10 what one is
+    # available for; D16 the kind of work done on a named thing; D26 `Graduated in X` is a degree
+    # in X (`Tertiary degree in X`: `DEGREES`); D33 `Comfortable working with data` is the affinity
+    # with data (A9), not `data` under the frame `comfortable`
+    out = _YOU_RE.sub("", out)
+    out = _AVAIL_TRAVEL_RE.sub("Willingness to travel", out)
+    out = _AVAIL_ONCALL_RE.sub("On-call duty", out)
+    # the kind of work in lower case: `(Support)` in capitals read as a name and took the key back
+    out = _ASPECT_OF_NAME_RE.sub(lambda m: f"{m.group('obj')} ({m.group(1).lower()})", out)
+    out = re.sub(r"^(?:(?:recently|newly|freshly)\s+)?graduated?\s+in\s+(?=\S)", "Degree in ", out, flags=re.I)
+    out = re.sub(r"^(?:comfortable|at\s+ease)\s+(?:working\s+|using\s+)?with\s+data$", "Affinity with data", out, flags=re.I)
+    # D27: `PCs` are computers; the dictionary folds case and put them with `PCS`, a fund accounting
+    # system. Case-sensitive on purpose
+    out = re.sub(r"(?<![\w.])PCs\b", "personal computers", out)
     # `Be familiar with Eth` (rules 0.4.4, batch 3): `Be` was the core
     out = _BE_FRAME_RE.sub("", out)
     out = out[:1].upper() + out[1:] if out != atom else out
@@ -288,8 +341,9 @@ DEGREES = [
     (r"associates?(?:'s|’s)?(?=\s+(?:degree|or|and|/))|(?-i:WO)(?=[\s-]+(?:degree|diploma|level|niveau|in|bachelor|master|training|programme|program)\b"
      r"|$)|(?-i:MBO)",
      "degree"),
+    # `tertiary` since rules 0.4.19 (D26 of the explorer's review: `Tertiary degree in computer science`)
     (r"(?:university\s+|academic\s+|engineer(?:ing)?\s+|technical\s+|college\s+|higher\s+|national\s+|post-?secondary\s+|"
-     r"vocational\s+|italian\s+)?(?:degree|diploma|"
+     r"vocational\s+|italian\s+|tertiary\s+)?(?:degree|diploma|"
      r"studies|study|education|qualification|graduate)", "degree"),
 ]
 _DEGREE_ALT = "|".join(f"(?:{p})" for p, _ in DEGREES)
@@ -489,7 +543,7 @@ def _education(text: str) -> dict | None:
     # `(economic) computer science`, `Computer Science (or equivalent)`: the field is outside the brackets
     field = re.sub(r"\s{2,}", " ", re.sub(r"\s*\([^()]*\)\s*", " ", field)).strip()
     field = _DEGREE_NAME_RE.sub("", field)
-    field = _FIELD_NAMES.get(field.lower(), field)
+    field = _FIELD_NAMES_READ.get(field.lower(), field)
     if re.fullmatch(atom._SCHOOL, field, re.I):
         # `Bac+4/5 in Business School` says where, not what (rules 0.4.2)
         field = ""
@@ -549,7 +603,9 @@ _EDU_PRE = {"a", "an", "the", "any", "completed", "complete", "finished", "succe
             "wo", "hbo", "entering", "studying", "process", "obtaining", "holder", "typically", "requires",
             "require", "such", "an",
             # rules 0.4.17, batch 14: `Qualified to Master's degree level`, `Active enrollment in a`
-            "qualified", "active", "actively", "enrollment", "presently"}
+            "qualified", "active", "actively", "enrollment", "presently",
+            # rules 0.4.19 (D26)
+            "tertiary"}
 # Degree and evidence words in front of the head: a small closed class.
 LEVEL_WORDS = {
     "basic": "basic", "first": "basic", "some": "basic", "initial": "basic", "fundamental": "basic",
@@ -767,7 +823,13 @@ _GENERIC_FIRST = {
     "computer", "information", "programming", "scripting", "agile", "service", "services", "backend", "frontend",
     "structured", "analytical", "communication", "leadership", "management", "operations", "research", "design",
     "development", "engineering", "architecture", "automation", "integration", "domain", "industry", "legal",
+    # rules 0.4.19 (D32 of the explorer's review): a bullet `Trust services` read `Trust` as a name
+    "trust",
 }
+# D32: a first word that is a verb in -ing or a kind in -driven/-based opens a phrase, it is not a
+# name (`Leading engineering teams`, `Test-driven development` lost all but the first word); the
+# names of `_TECH_FIRST_RE` stay names (`Spring`)
+_NOT_A_FIRST_NAME_RE = re.compile(r"^(?:\w{3,}ing|[\w-]+-(?:driven|based|oriented|focused))$", re.I)
 _TECH_TAIL = {
     "backend", "frontend", "back-end", "front-end", "development", "programming", "scripting", "coding", "skills",
     "fundamentals", "ecosystem", "stack", "environment", "environments", "infrastructure", "platform", "platforms",
@@ -863,7 +925,8 @@ def _name_runs(text: str) -> list[str]:
             name.append(True)
         elif cap and not title and i > 0:
             name.append(True)
-        elif cap and not title and i == 0 and w.lower() not in _GENERIC_FIRST and (
+        elif cap and not title and i == 0 and w.lower() not in _GENERIC_FIRST \
+                and not (_NOT_A_FIRST_NAME_RE.match(w) and not _TECH_FIRST_RE.match(w)) and (
                 len(words) == 1 or words[1].lower() in _TECH_TAIL
                 # a language before a comma (`English, both written and verbal`);
                 # not any word: `Communicative, team-capable` is a trait list
@@ -1813,6 +1876,8 @@ _LANG_NOISE_RE = re.compile(
 ALIASES = {
     "golang": "Go", "powerbi": "Power BI", "power bi": "Power BI", "microsoft power bi": "Power BI",
     "ms office": "Microsoft Office", "microsoft office": "Microsoft Office",
+    # rules 0.4.19 (D20 of the explorer's review): `powerquery` sat in a topic `Power` with power systems
+    "powerquery": "Power Query", "power query": "Power Query",
     "office package": "Microsoft Office", "office suite": "Microsoft Office", "ms office suite": "Microsoft Office",
     "microsoft office suite": "Microsoft Office", "office": "Microsoft Office",
     "pack office": "Microsoft Office", "office pack": "Microsoft Office",
@@ -2135,6 +2200,16 @@ _MERGES = [(re.compile(p), name) for p, name in [
     (r"stress\s+resist(?:ant|ance)", "Work under pressure"),
     (r"(?:customer|client)\s+facing(?:\s+(?:strategic\s+and\s+)?(?:technical\s+)?(?:role|position|environment))?",
      "Customer-facing role"),
+    # rules 0.4.19 (the user, 2026-12-04): B12, the role and its field are one entry, under the role
+    (r"business\s+analy(?:st|sis)(?:\s+role)?", "Business Analyst"),
+    # D21: the energy sector is a domain, not the trait `high energy` it shared a topic with
+    (r"energy\s+(?:sector|industry|market)(?:\s+experience)?|experience\s+in\s+the\s+energy\s+(?:sector|industry)",
+     "Energy sector"),
+    # D22: the qualification (`Completed technical training`, the German `technische Ausbildung`) is
+    # not the skill of training others it shared the topic `training` with (B7: in Education)
+    # not `vocational training`: its own entry (B14), and the translator's word for the Dutch HBO/WO degree
+    (r"(?:completed\s+)?technical\s+training(?:\s*/\s*background)?|technical\s+education",
+     "Technical training"),
 ]]
 # the field of a degree, its full name (C, 2026-11-26); rules 0.4.18, the explorer's review
 # (2026-12-04): Business is Business Administration, Information Security is Cybersecurity,
@@ -2143,6 +2218,13 @@ _FIELD_NAMES = {"ai": "Artificial Intelligence", "ict": "Information Technology"
                 "electronics": "Electronic Engineering", "electronic": "Electronic Engineering",
                 "business": "Business Administration", "information security": "Cybersecurity",
                 "informatics": "Computer Science", "scientific": "Science", "scientific field": "Science"}
+# Rules 0.4.19 (D30): the engineering of communications is telecommunications; a degree in
+# `communication` or `communication sciences` (media) stays what it says. For a degree the rules
+# read only, not for a stored topic (`edu_field`): the old topic `degree in communications
+# engineering` holds media degrees too, and would carry them along (A72)
+_FIELD_NAMES_READ = {**_FIELD_NAMES,
+                     "communications technology": "Telecommunications", "communication technology": "Telecommunications",
+                     "communications engineering": "Telecommunications", "communication engineering": "Telecommunications"}
 _EDU_FIELD_RE = re.compile(r"^(?P<pre>(?:education:\s+)?[^:]*?\bin\s+)(?P<field>.+)$", re.I)
 
 
@@ -2245,6 +2327,8 @@ JUNK = {"of", "one", "you have", "ideally", "preferably", "minimum", "confirmed"
         "multi year", "language", "interest", "unit", "equivalent", "equivalent through", "relevant", "similar",
         "comparable", "required", "mandatory", "plus", "asset", "advantage", "other", "etc", "various", "good",
         "through",
+        # rules 0.4.19: `You are looking for an internship that starts in ...` left `Looking`
+        "looking",
         "ability", "skill", "knowledge", "experience", "competence", "understanding"}
 
 _BRITISH = {"modelling": "modeling", "labelling": "labeling", "organisation": "organization",

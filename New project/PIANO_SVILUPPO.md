@@ -738,8 +738,16 @@ dizionario 0.4.7**: girate due catene insieme (la persona dal suo terminale, io 
 il dizionario 0.4.7 è stato congelato dalla sua, con la sorgente identica al byte a quella
 della catena completa; parity (99,3%), quality, check ed explore rifatti a mano. Sul
 dizionario 0.4.7 quattro nomi finivano altrove (Cloud-native architectures, Customer-facing
-role, Frontend development, Engineering school): in `OWN_ENTRY`. Da fare: deploy (passo 20),
-la base di Explore nel bucket, il lotto 15; poi il giro 0.4.19.
+role, Frontend development, Engineering school): in `OWN_ENTRY`. Fatti: deploy (passo 20),
+base di Explore nel bucket, sweep, lotto 15 (giallo, 4,50% stimato, come il 14; entrato in
+Explore: 16 lotti, 22.674 annunci, 968 voci).
+
+**Regole 0.4.19 (2026-12-04): la parte D.** Una regola per voce che non nomina niente
+(traduzioni, cornici, `You`, disponibilità, titoli, prima parola letta come nome), con test
+(`tests/test_rules_0419.py`). `rule_diff` su 4.000 item dei lotti 1-15: 38 cambiano, letti
+tutti, due regressioni trovate e corrette. Ogni nome nel dizionario 0.4.7: a posto tranne i
+tre quasi sinonimi lasciati apposta. Prossimo: la catena 0.4.19 / dizionario 0.4.8 (una sola,
+decisa prima chi la lancia), poi `name_check.py` sul dizionario nuovo prima del deploy.
 
 ### Revisione umana e Curator (2026-11-17)
 

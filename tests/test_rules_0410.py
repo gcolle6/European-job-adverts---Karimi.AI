@@ -59,7 +59,7 @@ def _keys(item: str) -> list[str]:
     ('Certification for TOGAF and ArchiMate',
      ['TOGAF', 'ArchiMate']),
     ('Strong business analysis and communication skills with 4+ years of experience',
-     ['business analysis', 'communication']),
+     ['Business Analyst', 'communication']),  # rules 0.4.19: B12, the user's call of 2026-12-04
     ("Doctor's degree in Computer Science",
      ['education: PhD in Computer Science']),
     ('Currently enrolled (full time) in a Masters program in Data Science',
