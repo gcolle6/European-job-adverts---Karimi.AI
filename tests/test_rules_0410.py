@@ -69,7 +69,7 @@ def _keys(item: str) -> list[str]:
     ('Exceptional academic track record',
      ['academic track record']),
     ('About 5 years of experience as a Product Owner, with a solid experience of eCommerce environments and flows',
-     ['Product Owner', 'eCommerce environments', 'flows']),
+     ['Product ownership', 'eCommerce environments', 'flows']),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ('Experience in predictive modeling to support demand planning',
      ['predictive modeling']),
     ('Ability to monitor and manage network availability, performance, and capacity',

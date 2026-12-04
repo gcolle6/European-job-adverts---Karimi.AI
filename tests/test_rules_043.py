@@ -84,7 +84,7 @@ def _counted(item: str) -> list[bool]:
     ("Bachelor’s degree in Computer Science or related degree", ["education: Bachelor in Computer Science"]),
     # read while checking every change on batches 1 and 2
     ("Master's degree with engineering, scientific or economic direction",
-     ["education: Master in engineering", "education: Master in scientific", "education: Master in economic"]),
+     ["education: Master in engineering", "education: Master in Science", "education: Master in economic"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("A completed Bachelor's degree in business administration or similar (beta) training",
      ["education: Bachelor in business administration"]),
     ("Bachelor’s Degree or higher in Electrical & Electronics/ECE",
@@ -114,7 +114,7 @@ def test_degrees_from_batch_2(item, keys):
     ("U.S. Citizenship is required", ["U.S. Citizenship"]),
     ("English B2+ required", ["language: English"]),  # one key per language, 0.4.6
     ("Graduation is mandatory", ["Graduation"]),
-    ("Proven experience as a Product Owner or similar role", ["Product Owner"]),
+    ("Proven experience as a Product Owner or similar role", ["Product ownership"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Practical knowledge of Ansible, Terraform or similar", ["Ansible", "Terraform"]),
     ("Some experience in Python, R or similar", ["Python", "R"]),
     ("LangChain Intermediate", ["LangChain"]),
@@ -132,7 +132,7 @@ def test_degrees_from_batch_2(item, keys):
      "programming", ["software analysis", "design", "development", "programming"]),
     ("I hear English is very fluent in reading and writing.", ["language: English"]),
     ("7+ years in technology delivery, with 4+ years as a Scrum Master, Delivery Lead, Agile PM, or similar",
-     ["technology delivery", "Scrum Master", "Delivery Lead", "Agile PM"]),
+     ["technology delivery", "Scrum", "Delivery Lead", "Agile PM"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Master's Pack Office", ["Master's Pack Office"]),       # kept for repair_translation, below
 ])
 def test_words_that_add_nothing_and_the_explorers_kinds(item, keys):

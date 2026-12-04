@@ -50,7 +50,7 @@ def _route(item: str) -> str:
 @pytest.mark.parametrize("item,keys", [
     # `with a strong focus on` is `in`: the adjective stopped the field being read
     ("Bachelor’s degree with a strong focus on Economics, Business",
-     ["education: Bachelor in Economics", "education: Bachelor in Business"]),
+     ["education: Bachelor in Economics", "education: Bachelor in Business Administration"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Bachelor's degree with a focus on Economics", ["education: Bachelor in Economics"]),
     # `or equivalent relevant experience in X` is a second route, the field after it is the degree's
     ("Bachelor’s degree or equivalent relevant experience in marketing, education",
@@ -112,7 +112,7 @@ def test_a_student_control_is_not_a_degree_holder():
 def test_the_dot_of_a_name_stays():
     assert _keys("Knowledge of .NET and WPF") == [".NET", "WPF"]
     assert not any(k.startswith("NET") for k in _keys("Several years of hands-on development experience with C# / .NET and WPF"))
-    assert _keys("Proficiency in .NET Core") == [".NET Core"]
+    assert _keys("Proficiency in .NET Core") == [".NET"]   # the dot stays; the version is the product (0.4.18)
 
 
 def test_a_product_called_domain_keeps_its_word():

@@ -38,7 +38,7 @@ def _keys(item: str) -> list[str]:
      ["education: Degree (any field)", "Software Engineering environment"]),
     ("Bachelor's degree or equivalent (minimum 12 years) work experience", ["education: Bachelor (any field)", "work experience"]),  # 0.4.5
     ("Higher education within business, finance, data science or a related field",
-     ["education: Degree in business", "education: Degree in finance", "education: Degree in data science"]),
+     ["education: Degree in Business Administration", "education: Degree in finance", "education: Degree in data science"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Hbo work and think level and at least 5 years experience within cybersecurity",
      ["education: Bachelor (any field)", "Cybersecurity"]),  # rules 0.4.11: the merges of 2026-11-26
     ("Bachelor’s degree with preference for Information Systems or Computer Science",
@@ -121,8 +121,8 @@ def test_controls_stay(item, keys):
     ("Cloud engineering experience on Azure", ["Azure"]),
     ("Good programming knowledge in Python", ["Python"]),
     ("Highly organized with the ability to manage multiple requests",
-     ["organized", "manage multiple requests"]),  # `Highly` is the level column
-    ("Curious, open-minded, eager to learn", ["Curiosity", "open-minded", "eager to learn"]),  # rules 0.4.13: the trait word is the group
+     ["Organizational skills", "manage multiple requests"]),  # `Highly` is the level column; 0.4.18 the name
+    ("Curious, open-minded, eager to learn", ["Curiosity", "open-minded", "Willingness to learn"]),  # rules 0.4.13: the trait word is the group
     ("3 years or more of experience in Java", ["Java"]),
     ("Ability to build and manage a sales pipeline", ["build a sales pipeline", "manage a sales pipeline"]),  # changed 2026-11-23: verbs kept, one per verb (the user's review of batch 6)
     ("Experience in Java is given priority", ["Java"]),
@@ -136,13 +136,14 @@ def test_review_of_batch_2(item, keys):
 
 @pytest.mark.parametrize("item, keys", [
     # controls: a name beside its category word, a licence class, an interest
-    ("Experience in IT project management", ["IT project management"]),
+    ("Experience in IT project management", ["Project management"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Driving licence B", ["Driving licence"]),
     ("Interest in AI", ["AI"]),  # since 0.4.5, the review of batch 3
     ("Lean Explorer certification", ["Lean Explorer certification"]),
-    ("Proven experience as a Product Owner", ["Product Owner"]),
+    ("Proven experience as a Product Owner", ["Product ownership"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Strong testing habits (JUnit, Mockito)", ["JUnit", "Mockito"]),
-    ("Master's degree (business, engineering)", ["education: Master in business", "education: Master in engineering"]),
+    ("Master's degree (business, engineering)", ["education: Master in Business Administration",
+                                              "education: Master in engineering"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
 ])
 def test_review_controls(item, keys):
     assert _keys(item) == keys

@@ -55,7 +55,8 @@ def test_split_047(item, keys):
 
 
 @pytest.mark.parametrize("atom_, core, degree", [
-    ("Currently enrolled in a bachelor’s degree program in business", "Student in business", "student"),
+    ("Currently enrolled in a bachelor’s degree program in business", "Student in Business Administration",
+     "student"),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Currently pursuing a degree or diploma in IT", "Student in Information Technology", "student"),  # rules 0.4.11: the merges of 2026-11-26
     ("Currently a candidate for a Master’s or PhD in Computer Science", "Student in Computer Science", "student"),
     ("Be a graduate of a Master's degree in Computer Science", "Master in Computer Science", "master"),

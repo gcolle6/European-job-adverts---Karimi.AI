@@ -718,6 +718,20 @@ perso sull'inglese, `Italian` dentro la frase del diploma). Non fatto: `&` fra
 nomi (`PowerMax & Data Domain`) finché non c'è una regola. Il deploy e il
 lotto 15 li lancia la persona (modalità tutor).
 
+**Revisione di Explore → regole 0.4.18 (2026-12-04).** La persona approva le
+unioni A ed E di `REVISIONE_EXPLORE_2026-12-02.md` (circa 80), con i consigli, e
+chiede **regole fisse anche per i lotti futuri**. Prima della decisione ogni voce è
+stata riletta nel contenuto: 10 proposte del 02/12 erano sbagliate perché giudicate
+dal nome. Le parole vanno in `_MERGES` (un lotto nuovo scrive il nome concordato), i
+temi delle righe salvate si uniscono in `explore.py`. Tre cose trovate solo
+mandando ogni nome nel dizionario congelato, non dai test: i nomi con la sigla fra
+parentesi uscivano `nuovo` e sparivano da Explore (ora nome conosciuto + sigla solo
+mostrata); alcuni nomi finivano nel tema sbagliato (Backend in Frontend, Embedded
+systems scartato come generico, Data science in Data engineering): **decide la
+regola, non il dizionario** (`OWN_ENTRY`); la soglia per categoria, con meno varianti
+piccole, nascondeva 26 voci vere: **0,4 della mediana** (decisione della persona). Da
+fare: B, C, D della revisione; i nuovi D28-D34.
+
 ### Revisione umana e Curator (2026-11-17)
 
 * **Revisione di una persona**: l'unico numero che conta tutti gli errori,

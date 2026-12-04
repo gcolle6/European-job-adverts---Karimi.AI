@@ -43,9 +43,9 @@ def _keys(item: str) -> list[str]:
     # [15] a shared tail after a preposition, as `hardware and software problems`
     ("Hands-on experience in functional and regression testing, defect follow-up, and UAT.",
      ["functional testing", "regression testing", "defect follow-up", "UAT"]),
-    ("Experience in frontend and backend development", ["Frontend development", "backend development"]),
+    ("Experience in frontend and backend development", ["Frontend development", "Backend development"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     # [27] `level of` is the frame, `High` its level
-    ("High level of ambition and initiative", ["ambition", "Initiative"]),
+    ("High level of ambition and initiative", ["ambition", "Proactive"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("High level of English", ["language: English"]),
     # [82] an academic background is a degree
     ("Academic background in Cheminformatics, Chemistry, Computational Chemistry, Biochemistry or a related scientific discipline",

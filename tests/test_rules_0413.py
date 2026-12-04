@@ -35,7 +35,7 @@ def _keys(item: str) -> list[str]:
     ("Take ownership", "ownership"),
     ("Proactivity", "Proactive"),
     ("Proactive attitude", "Proactive"),
-    ("Flexible", "flexibility"),
+    ("Flexible", "adaptability"),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Natural curiosity", "Curiosity"),
     ("High problem-solving competence", "problem solving"),
     ("strong team player attitude", "teamwork"),
@@ -54,10 +54,10 @@ def test_trait_word_is_the_group(core, group):
 @pytest.mark.parametrize("item,keys", [
     ("Strong analytical and problem-solving skills", ["analytical skills", "problem solving"]),
     ("Analytical and problem-solving mindset", ["analytical skills", "problem solving"]),
-    ("Reliable and flexible", ["reliability", "flexibility"]),
+    ("Reliable and flexible", ["reliability", "adaptability"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Proactive attitude and ownership mindset", ["Proactive", "ownership"]),
     # controls: not every part is a soft skill
-    ("data analysis and reporting skills", ["Data analysis", "reporting"]),
+    ("data analysis and reporting skills", ["Data analytics", "reporting"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Python and SQL skills", ["Python", "SQL"]),
 ])
 def test_soft_skills_in_one_atom(item, keys):

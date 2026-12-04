@@ -39,7 +39,7 @@ def _keys(item: str) -> list[str]:
      ["language: French", "language: English", "language: Dutch"]),
     ("sufficient mastery of Dutch to understand and discuss technical information", ["language: Dutch"]),
     # where and what for go to `extra`
-    ("Experience in leading technical projects in a fast paced environment", ["leading technical projects"]),
+    ("Experience in leading technical projects in a fast paced environment", ["Project management"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Strong understanding of industry challenges within technology, fintech, or regulated environments",
      ["industry challenges"]),
     ("Strong verbal and written communication skills to interact with stakeholders and project owners",
@@ -118,9 +118,9 @@ def test_the_items_years_reach_every_part():
 # ways is that role; different roles are separate requirements.
 @pytest.mark.parametrize("item, keys", [
     ("Experience working as an Azure Cloud Architect, Lead Architect or Design Architect", ["Cloud Architect"]),
-    ("3+ years of experience as a Senior Backend Developer or Software Engineer", ["Backend Developer"]),
+    ("3+ years of experience as a Senior Backend Developer or Software Engineer", ["Backend development"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Experience as a Data Engineer or Data Scientist", ["Data engineering", "Data science"]),  # rules 0.4.11: the merges of 2026-11-26
-    ("Experience as Product Owner or Business Analyst", ["Product Owner", "Business Analyst"]),
+    ("Experience as Product Owner or Business Analyst", ["Product ownership", "Business Analyst"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Experience as a Salesforce Developer or Business Developer", ["Salesforce Developer", "Business Developer"]),
 ])
 def test_roles_in_alternative(item, keys):

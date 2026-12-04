@@ -133,7 +133,7 @@ def test_education_needs_the_degree_in_front():
     (["Git version control", "Use of Git", "Git"], "Git"),
     # `version control (Git)` was here until rules 0.4.4: a named example now
     # wins over its category (the user's call of 2026-11-17), so it is Git
-    (["version control"], "version control"),
+    (["version control"], "Version control"),  # rules 0.4.18: the explorer's merges (2026-12-04)
 ])
 def test_spellings_of_one_requirement_share_a_key(texts, key):
     assert {normalise_req.decompose(t)["key"] for t in texts} == {key}

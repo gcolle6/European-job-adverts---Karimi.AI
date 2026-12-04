@@ -1125,9 +1125,11 @@ def _review_045(core: str) -> tuple[str, str]:
     # [81] `passed test of RWTH Aachen`: the name
     c = re.sub(r"^(?:successfully\s+)?passed\s+(?:the\s+)?(?:[\w-]+\s+)?(?:test|exam|examination|assessment)\s+"
                r"(?:of|at|from|by)\s+(?=[A-Z])", "", c)
-    # [28] `communication across non-technical stakeholders` is communication, who with aside
-    m = re.match(r"^communicat\w*(?:\s+clearly)?\s+(?:across|with|to)\s+(?:both\s+)?(?:technical\s+and\s+)?"
-                 r"(?P<y>non-technical\s+(?:stakeholders|audiences|teams|users|people))$", c, re.I)
+    # [28] `communication across non-technical stakeholders` is communication, who with aside;
+    # rules 0.4.18 (the explorer's review): also `Explain technical concepts to non-technical audiences`
+    m = re.match(r"^(?:communicat\w*|explain\w*)(?:\s+(?:complex\s+)?(?:technical\s+)?(?:concepts?|topics?|ideas?|"
+                 r"findings?|information|solutions?))?(?:\s+clearly)?\s+(?:across|with|to)\s+(?:both\s+)?"
+                 r"(?:technical\s+and\s+)?(?P<y>non-technical\s+(?:stakeholders|audiences|teams|users|people))$", c, re.I)
     if m:
         c, moved = "communication", moved + [m.group("y")]
     # `Very good to good grades`
@@ -1791,7 +1793,9 @@ _LANG_FILLER = {
     "familiarity", "on", "desired", "national", "second", "communicative", "min.", "conversation",
     # rules 0.4.17, batch 14: `Native-level or fully bilingual Bengali, written and spoken`,
     # `Easy to communicate in English`
-    "bilingual", "fully", "completely", "easy", "easily", "ease"}
+    "bilingual", "fully", "completely", "easy", "easily", "ease",
+    # rules 0.4.18, the explorer's `Practice in English` (35 adverts): `Practice of English`, `Smooth English`
+    "practice", "practise", "smooth", "smoothly"}
 _LANG_NOISE_RE = re.compile(
     r"\b(?:is\s+(?:a\s+(?:strong\s+|big\s+)?plus|an?\s+(?:asset|advantage)|desirable|preferred|required|mandatory)|"
     r"required|mandatory|preferred|essential|"
@@ -1916,14 +1920,20 @@ _MERGES = [(re.compile(p), name) for p, name in [
     (r"eu|european", "EU"),
     (r"full\s*stack(?:\s+development)?", "Full stack development"),
     (r"front\s*end(?:\s+development)?", "Frontend development"),
-    (r"embedded(?:\s+system)?", "Embedded systems"),
+    # rules 0.4.18: embedded software is embedded systems (the explorer's review, 2026-12-04)
+    (r"embedded(?:\s+(?:system|systems\s+technologie|software(?:\s+engineering)?))?|"
+     r"development\s+of\s+embedded\s+software", "Embedded systems"),
     (r"etl(?:\s+processe?)?", "ETL"),
     (r"itil(?:\s+processe?)?", "ITIL"),
     (r"mlops(?:\s+practice)?", "MLOps"),
     (r"agile(?:\s+methodologie|\s+methodology)?", "Agile methodologies"),
     (r"scripting(?:\s+language)?", "Scripting languages"),
-    (r"bi(?:\s+tool)?", "BI tools"),
-    (r"(?:category\s+b\s+)?driving\s+license(?:\s+b)?", "Driving licence"),
+    # rules 0.4.18: BI tools and Business Intelligence are one, and the French `permis B` is the
+    # driving licence (`Permit B valid compulsory`, `Permit B and personal vehicle required`)
+    (r"bi(?:\s+(?:tool|tooling|platform))?|business\s+intelligence(?:\s+(?:tool|platform|software|solution))?",
+     "Business Intelligence"),
+    (r"(?:category\s+b\s+)?driving\s+license(?:\s+b)?|"
+     r"permit\s+b(?:\s+valid)?(?:\s+(?:compulsory|indispensable|required|mandatory|desired))?", "Driving licence"),
     (r"(?:microsoft\s+)?azure(?:\s+(?:cloud\s+)?service)?", "Azure"),
     (r"aws(?:\s+cloud)?(?:\s+service)?", "AWS"),
     (r"rest(?:ful)?\s+api(?:\s+design)?|rest\s+apis", "REST APIs"),
@@ -1934,11 +1944,16 @@ _MERGES = [(re.compile(p), name) for p, name in [
     (r"(?:software\s+)?testing", "Software testing"),
     (r"(?:data\s+)?pipeline", "Data pipelines"),
     (r"complex(?:\s+software)?\s+system", "Complex software systems"),
-    (r"take\s+initiative|high\s+level\s+of\s+initiative|self\s+initiative|initiative", "Initiative"),
+    # rules 0.4.18: initiative and the self-starter are being proactive (the explorer's review)
+    (r"take\s+initiative|high\s+level\s+of\s+initiative|self\s+initiative|initiative|"
+     r"self\s+starter(?:\s+(?:mindset|mentality))?", "Proactive"),
     (r"proactive(?:\s+mindset)?", "Proactive"),
     (r"(?:willingness|motivation|desire|eagerness)\s+to\s+learn(?:\s+new\s+(?:technologie|thing|skill))?",
      "Willingness to learn"),
-    (r"(?:learn\s+quickly|quickly\s+learn)(?:\s+new\s+technologie)?", "Learn quickly"),
+    # rules 0.4.18: learning fast and being eager to learn are one (the explorer's review)
+    (r"(?:learn\s+quickly|quickly\s+learn|learn\s+fast)(?:\s+new\s+technologie)?|(?:an?\s+)?(?:fast|quick)\s+learner|"
+     r"(?:eager|keen|motivated)\s+to\s+(?:keep\s+)?learn(?:ing)?|learn\s+complex\s+technology\s+quickly",
+     "Willingness to learn"),
     (r"curiosity(?:\s+for\s+new\s+technologie)?", "Curiosity"),
     # rules 0.4.16, batch 13: [62] curiosity about where the job is going is career ambition;
     # [80] an AI-first mindset is using AI tools (the user's notes)
@@ -1955,14 +1970,20 @@ _MERGES = [(re.compile(p), name) for p, name in [
     (r"microservices?(?:\s+environment)?", "Microservices"),
     (r"mentoring(?:\s+engineer)?", "Mentoring"),
     (r"coordination(?:\s+of\s+interdisciplinary\s+team)?", "Coordination"),
-    (r"international(?:\s+environment)?", "International environment"),
-    (r"ai\s+(?:driven|powered|assisted)", "AI-driven"),
+    # rules 0.4.18: a multicultural environment is the international one; AI-driven is AI.
+    # Not `intercultural` alone: it is a trait (`Intercultural competence`, `openness`)
+    (r"international(?:\s+environment)?|multicultural|(?:multicultural|multinational|intercultural)\s+environment|"
+     r"multinational\s+and\s+multicultural\s+environment|work(?:ing)?\s+in\s+an?\s+international\s+environment",
+     "International environment"),
+    (r"ai\s+(?:driven|powered|assisted)|artificial\s+intelligence(?:\s+(?:concept|tool|technologie|technology))?",
+     "AI"),
     (r"data\s+engineer(?:ing)?", "Data engineering"),
     # rules 0.4.16, batch 13 [40]: `as software, ML or AI engineer`, each its field
     (r"(?:ml|machine\s+learning)\s+engineer(?:ing)?", "ML engineering"),
     (r"ai\s+engineer(?:ing)?", "AI engineering"),
     (r"data\s+scien(?:tist|ce)", "Data science"),
-    (r"data\s+analy(?:st|sis)", "Data analysis"),
+    # rules 0.4.18: data analysis is data analytics (the explorer's review)
+    (r"data\s+analy(?:st|sis)|data\s+and\s+analytic", "Data analytics"),
     (r"software\s+engineer(?:ing)?", "Software engineering"),
     (r"solution\s+architect(?:ure)?", "Solution architecture"),
     (r"devops(?:\s+engineer)?", "DevOps"),
@@ -1974,10 +1995,166 @@ _MERGES = [(re.compile(p), name) for p, name in [
     (r"(?:(?:build(?:ing)?|creat(?:e|ing|ion\s+of)|develop(?:ing|ment\s+of)?|design(?:ing)?|maintain(?:ing)?|"
      r"configur(?:e|ing))\s+)?(?:custom\s+)?(?:(?:reporting|bi|interactive|data|management|kpi|analytics?)\s+)?"
      r"dashboards?(?:\s+(?:creation|development|design|building|configuration))?|dashboarding", "Data visualization"),
+    # Rules 0.4.18, the review of the explorer (the user, 2026-12-04, `New project/REVISIONE_EXPLORE_
+    # 2026-12-02.md`, A and E): one requirement under two or more names is one, under the name that
+    # says it best, read on what each entry holds and not on its name. Here the wordings, so a new
+    # batch writes the agreed name; the topics of past rows are joined in `karimi_normalise/explore.py`.
+    # A version or a part of a product is the product (`.NET Core`, `SharePoint Online`, `SAP ERP`)
+    (r"practice\s+of\s+python|python\s+(?:programming\s+)?language|(?:programming\s+)?language\s+python|"
+     r"program(?:ming)?\s+in\s+python|develop(?:ing|ment)?\s+(?:in|with)\s+python", "Python"),
+    (r"\.?net\s+core", ".NET"),
+    (r"graphql\s+api(?:\s+design)?", "GraphQL"),
+    (r"data\s+warehous(?:e|ing)(?:\s+(?:concept|principle|solution|architecture))?", "Data warehousing"),
+    (r"(?:ai\s+)?agents?|agentic(?:\s+(?:system|ai|ai\s+framework|framework|tooling|workflow))?|"
+     r"agent\s+(?:orchestration(?:\s+framework)?|architecture|framework)|multi\s+agent\s+system|"
+     r"ai\s+agents?\s+in\s+production", "AI agents"),
+    (r"comfortable\s+working\s+with\s+data|comfort\s+(?:using|with)\s+data|affinity\s+(?:with|for)\s+data|"
+     r"data\s+affinity", "Affinity with data"),
+    (r"large\s+data\s*set|big\s+data(?:\s+(?:technologie|technology|concept|platform))?", "Big Data"),
+    # the translator writes the French `CI/CD` as `IC/CD`
+    (r"ic/cd(?:\s+(?:practice|processe?|tool))?", "CI/CD"),
+    (r"gitlab\s+ci(?:/cd)?|ci/cd\s+gitlab", "GitLab CI"),
+    (r"cloud\s+native\s+architectures?(?:\s+based\s+on\s+microservices?)?", "Cloud-native architectures"),
+    (r"(?:backup\s+and\s+)?recovery(?:\s+(?:procedure|activitie|technologie|technology|solution))?|"
+     r"disaster\s+recovery(?:\s+(?:planning|principle|solution|platform))?", "Disaster recovery"),
+    (r"oauth\s*2(?:\.0)?", "OAuth"),
+    (r"owasp(?:\s+top\s+10)?", "OWASP"),
+    # not `access control`, kept as written since rules 0.3.0 (its topic joins in the explorer)
+    (r"iam|identity(?:\s+and\s+access)?\s+management(?:\s+(?:solution|operation|system))?|identity\s+and\s+access|"
+     r"identity(?:\s+(?:technologie|technology|federation))?|access\s+(?:management|governance)",
+     "Identity and access management"),
+    (r"nist(?:\s+csf|\s+cybersecurity\s+framework)?", "NIST"),
+    (r"it\s+security(?:\s+(?:practice|best\s+practice|operation))?", "Cybersecurity"),
+    (r"(?:linux|unix)(?:\s+(?:system|systems|server))?\s+administration", "Linux"),
+    (r"testing\s+practice", "Software testing"),
+    (r"version\s+control(?:\s+(?:system|tool|best\s+practice))?|source\s+control(?:\s+(?:system|management))?|"
+     r"standard\s+tools?\s+for\s+source\s+control|versioning|code\s+version\s+control(?:\s+(?:tool|system))?",
+     "Version control"),
+    (r"oops?(?:\s+(?:principle|concept|paradigm))?|object\s+oriented\s+programming(?:\s+(?:principle|concept))?",
+     "Object-oriented programming"),
+    # `test driven` alone: a bullet `Test-driven development` comes out `Test-driven` (+ `development`)
+    (r"tdd(?:\s+practice)?|test\s+driven(?:\s+development(?:\s+(?:practice|environment))?)?",
+     "Test-driven development (TDD)"),
+    (r"sdlc(?:\s+(?:practice|principle))?|(?:full\s+)?software\s+(?:development\s+)?life\s*cycle",
+     "Software development lifecycle"),
+    (r"back\s*end(?:\s+(?:service|development|developer|engineering|software\s+engineering|fundamental))?|"
+     r"(?:building|designing|developing)\s+back\s*end\s+service", "Backend development"),
+    (r"os|operating\s+system(?:\s+principle)?", "Operating systems"),
+    (r"qa(?:\s+(?:processe?|practice|engineering|tool))?|(?:software\s+)?quality\s+assurance(?:\s+(?:processe?|practice))?",
+     "Quality assurance"),
+    (r"multi\s*threading(?:\s+(?:concept|optimization))?|multi\s*threaded|concurrency(?:\s+(?:principle|pattern))?|"
+     r"concurrency\s+and\s+multi\s*threading", "Concurrency and multithreading"),
+    (r"lead(?:ing)?\s+(?:an?\s+|the\s+)?(?:small\s+)?(?:technical|engineering|development|tech|technology|software)\s+"
+     r"teams?|manag(?:e|ing)\s+(?:an?\s+|the\s+)?(?:technical|engineering|development)\s+teams?",
+     "Leading engineering teams"),
+    (r"(?:draft(?:ing)?|writ(?:e|ing)|prepar(?:e|ing|ation))\s+(?:of\s+)?technical\s+documentation|"
+     r"technical\s+documentation|structured\s+(?:approach\s+to\s+)?documentation|documentation\s+management",
+     "Documentation"),
+    (r"plm(?:\s+(?:principle|processe?))?|product\s+life\s*cycle(?:\s+management)?", "Product lifecycle management"),
+    (r"mobile(?:\s+(?:development|application|app))?|mobile\s+app(?:lication)?\s+development", "Mobile development"),
+    (r"(?:application|software|systems?)\s+integration|integration\s+between\s+application", "System integration"),
+    (r"web(?:\s+(?:application|app|based\s+application|enabled\s+application|development|application\s+development))?|"
+     r"(?:building|developing|development\s+of)\s+web\s+application", "Web development"),
+    # a name of its own: `webhooks` sat in the topic `web`, `trust services` (and TrustZone, Trust &
+    # Safety) in `trustworthiness`, which is a trait; the explorer moves them to their own entry
+    (r"webhook", "Webhooks"),
+    (r"trust\s+services?|trust\s+and\s+safety(?:\s+at\s+scale)?|trust\s*zone(?:\s+applets?)?", "Trust services"),
+    (r"office\s+(?:tool|application|software|program|package|suite)|"
+     r"ms\s+office(?:\s+(?:program|package|product|suite))?|management\s+of\s+office\s+tool", "Microsoft Office"),
+    (r"office\s+365(?:\s+(?:package|environment|service|administration))?|m365(?:\s+(?:platform|world))?|ms\s+365",
+     "Microsoft 365"),
+    (r"sharepoint\s+online(?:\s+site)?", "SharePoint"),
+    (r"sap\s*/?\s*erp", "SAP"),
+    (r"itsm(?:\s+(?:processe?|tool|tooling|best\s+practice))?|it\s+service\s+management(?:\s+(?:processe?|tool))?",
+     "IT service management"),
+    (r"it\s+project\s+management|manag(?:e|ing)\s+it\s+projects?|management\s+of\s+it\s+projects?|"
+     r"lead(?:ing)?\s+(?:(?:complex\s+)?technical\s+)?projects?", "Project management"),
+    (r"process\s+improvement|improve\s+processe?", "Continuous improvement"),
+    # not `structured approach to work`, kept as written by the review of batch 10
+    (r"structured\s+work(?:ing)?(?:\s+(?:style|method|approach))?|structured\s+way\s+of\s+working",
+     "Structured working methods"),
+    (r"prior\s+experience", "Work experience"),
+    (r"scrum\s+master(?:\s+(?:role|responsibilitie|qualification|certification))?", "Scrum"),
+    (r"manag(?:e|ing)\s+(?:multiple|competing)\s+(?:tasks?|priorit(?:y|ie|ies)|projects?)"
+     r"(?:\s+(?:simultaneously|effectively|at\s+once|in\s+parallel))?|manage\s+priorit(?:y|ie|ies)|"
+     r"set(?:ting)?\s+priorit(?:y|ie|ies)|prioriti[sz]e\s+(?:tasks?|work|workload|multiple\s+tasks?)(?:\s+effectively)?|"
+     r"handl(?:e|ing)\s+multiple\s+tasks?|priority", "Prioritization"),
+    (r"(?:able\s+to\s+)?(?:meet(?:ing)?|manag(?:e|ing))\s+(?:tight\s+)?deadline|deadline", "time management"),
+    (r"travel\s+availability|availability\s+(?:to|for)\s+(?:weekly\s+)?travel(?:\s+occasionally)?",
+     "Willingness to travel"),
+    (r"(?:industrial\s+)?electric(?:ity|al)(?:\s+(?:system|scheme|schematic|engineering))?", "Electrical Engineering"),
+    (r"(?:complex\s+|entire\s+|full\s+|end\s+to\s+end\s+)?sales\s+cycle|full\s+cycle\s+sale", "Sales"),
+    (r"product\s+owner(?:ship)?(?:\s+(?:role|in))?", "Product ownership"),
+    (r"(?:graduated?\s+from\s+(?:an?\s+)?)?engineering\s+school(?:\s+curriculum)?", "Engineering school"),
+    # soft skills: a wording that names the trait and nothing else; with an audience, the rule
+    # in `_review_*` keeps the audience in `extra` (`communication with non-technical stakeholders`)
+    (r"(?:written\s+and\s+(?:verbal|oral)|(?:verbal|oral)\s+and\s+written)\s+communication(?:\s+skill)?|"
+     r"high\s+level\s+of\s+communication|high\s+communication|strength\s+of\s+communication|"
+     r"communicat(?:e|ing)\s+(?:complex\s+)?(?:technical\s+)?(?:concepts?|topics?|solutions?|ideas?|findings?)"
+     r"(?:\s+clearly)?|explain(?:ing)?\s+(?:complex\s+)?technical\s+concepts?(?:\s+clearly)?|"
+     r"stakeholder\s+communication|team\s+communication|client\s+communication|(?:client|customer)\s+facing\s+communication",
+     "communication"),
+    (r"(?:joy|fun|pleasure|enjoyment)\s+(?:in|of|at)\s+(?:the\s+)?(?:teamwork|team\s+work|"
+     r"working\s+(?:together\s+)?in\s+(?:the\s+|a\s+)?team|working\s+together(?:\s+in\s+the\s+team)?)|"
+     r"team\s*player\s+who\s+works?\s+well\s+in\s+an?\s+(?:global|international|distributed|remote)\s+team", "teamwork"),
+    (r"cross\s+functional\s+teams?|work(?:ing)?\s+cross\s+functionally(?:\s+with\s+\w+)?|"
+     r"(?:multidisciplinary|interdisciplinary)\s+teams?|collaborating\s+across\s+multiple\s+teams?|"
+     r"work(?:ing)?\s+collaboratively\s+across\s+(?:multidisciplinary|interdisciplinary|cross\s+functional)\s+teams?",
+     "Cross-functional teams"),
+    (r"solv(?:e|ing)\s+complex(?:\s+ambiguous)?\s+(?:technical\s+)?problem|complex\s+problem\s+solving|"
+     r"problem\s+solver\s+with\s+creative\s+solution|creative\s+problem\s+solving|find(?:ing)?\s+creative\s+solution",
+     "problem solving"),
+    # `Selbstständigkeit` came out of the translator as `Self-employment`
+    (r"self\s+employment", "autonomy"),
+    (r"rigou?r|rigorous(?:\s+approach)?|rigorously", "Rigor"),
+    (r"(?:the\s+)?sense\s+of\s+details?|details?|precision|accuracy|(?:attention|commitment)\s+to\s+accuracy",
+     "Detail oriented"),
+    # not `self-organized` (organising oneself: `Ability to self-organize without much guidance`)
+    (r"organi[sz]ational(?:\s+skill)?|(?:well\s+)?organi[sz]ed", "Organizational skills"),
+    (r"passionate\s+about\s+tech(?:nology)?|passion\s+for\s+tech(?:nology)?", "Passion"),
+    (r"focus\s+on\s+(?:delivering\s+(?:tangible\s+)?)?results?", "Results oriented"),
+    (r"customer\s+(?:service\s+)?orientation|(?:client\s+)?service\s+orientation|(?:meaning|sense)\s+of\s+service|"
+     r"service\s+sense|service\s+culture|culture\s+of\s+service", "Customer-centric mindset"),
+    # not `relational` alone (`Relational SQL`, rules 0.4.17) nor `relationship management` (customer accounts)
+    (r"interpersonal(?:\s+skill)?|relationship(?:\s+building)?|relationship\s+skill|build(?:ing)?\s+relationships?|"
+     r"relational\s+(?:skill|qualitie|quality)|(?:interact(?:ing)?|communicat(?:e|ing))\s+with\s+(?:various|different|"
+     r"a\s+variety\s+of)\s+interlocutors?", "interpersonal"),
+    (r"(?:different|multiple|various)\s+stakeholders?|stakeholders?|stakeholder\s+engagement|"
+     r"(?:influenc(?:e|ing)|engag(?:e|ing)(?:\s+with)?|manag(?:e|ing)(?:\s+multiple)?)\s+stakeholders?",
+     "Stakeholder management"),
+    (r"c\s*level(?:\s+management)?|(?:influenc(?:e|ing)|partner(?:ing)?\s+with|manag(?:e|ing))\s+senior\s+stakeholders?|"
+     r"senior\s+stakeholder(?:\s+management)?", "Managing senior stakeholders"),
+    # leading people, not a role (`Lead developer` stays) nor sales (`lead generation`). Not `lead`
+    # alone: as a trait it took the context too (`Leads with strong agile project management
+    # skills` became Leadership); its topic joins in the explorer
+    (r"lead\s+by\s+example|lead\s+through\s+influence|lead\s+change|"
+     r"lead(?:ing)?\s+(?:an?\s+)?(?:high\s+performing\s+)?teams?|team\s+lead(?:ership)?|(?:people|team)\s+leadership|"
+     r"guiding\s+teams?|leading\s+a\s+squad", "Leadership"),
+    (r"(?:propos(?:e|ing)|offer(?:ing)?)\s+(?:innovative|new)\s+solutions?(?:\s+to\s+problems?)?|"
+     r"interest\s+in\s+innovative\s+solutions?", "Innovation"),
+    (r"stress\s+resist(?:ant|ance)", "Work under pressure"),
+    (r"(?:customer|client)\s+facing(?:\s+(?:strategic\s+and\s+)?(?:technical\s+)?(?:role|position|environment))?",
+     "Customer-facing role"),
 ]]
-# the field of a degree, its full name (C, 2026-11-26)
+# the field of a degree, its full name (C, 2026-11-26); rules 0.4.18, the explorer's review
+# (2026-12-04): Business is Business Administration, Information Security is Cybersecurity,
+# Informatics is Computer Science (`Business Informatics` stays: whole fields only)
 _FIELD_NAMES = {"ai": "Artificial Intelligence", "ict": "Information Technology", "it": "Information Technology",
-                "electronics": "Electronic Engineering"}
+                "electronics": "Electronic Engineering", "electronic": "Electronic Engineering",
+                "business": "Business Administration", "information security": "Cybersecurity",
+                "informatics": "Computer Science", "scientific": "Science", "scientific field": "Science"}
+_EDU_FIELD_RE = re.compile(r"^(?P<pre>(?:education:\s+)?[^:]*?\bin\s+)(?P<field>.+)$", re.I)
+
+
+def edu_field(label: str) -> str:
+    """A degree's label or topic with today's field names, for rows made before a name was
+    set (rules 0.4.18): `Bachelor in IT` -> `Bachelor in Information Technology`, and in lower
+    case for a topic, `education: master in ai` -> `education: master in artificial intelligence`."""
+    m = _EDU_FIELD_RE.match(label)
+    new = _FIELD_NAMES.get(m.group("field").strip().lower()) if m else None
+    if not new:
+        return label
+    return m.group("pre") + (new.lower() if label == label.lower() else new)
 
 
 # Rules 0.4.13, one general rule instead of one per review row (the user, 2026-11-29):
@@ -2003,7 +2180,8 @@ _TRAITS = [(re.compile(p), name) for p, name in [
     (r"communicat(?:ion|ive|or)|communicate\s+effectively", "communication"),
     (r"(?:take\s+)?ownership", "ownership"),
     (r"proactiv(?:e|ity|eness)", "Proactive"),
-    (r"flexib(?:le|ility)", "flexibility"),
+    # rules 0.4.18: flexibility is adaptability (the explorer's review, 2026-12-04)
+    (r"flexib(?:le|ility)", "adaptability"),
     (r"reliab(?:le|ility)", "reliability"),
     (r"creativ(?:e|ity)", "creativity"),
     (r"resilien(?:t|ce)", "resilience"),
@@ -2015,7 +2193,8 @@ _TRAITS = [(re.compile(p), name) for p, name in [
     # rules 0.4.15, batch 12 [27]: `lösungsorientiertes und zielstrebiges Vorgehen`
     (r"solution\s*(?:s\s+)?orient(?:ed|ation)|solution\s+focused", "Solution oriented"),
     (r"determin(?:ed|ation)|goal\s+driven|zielstrebig(?:keit)?", "Determination"),
-    (r"(?:goal|target)\s+orient(?:ed|ation)", "Goal oriented"),
+    # rules 0.4.18: goal oriented is results oriented (the explorer's review)
+    (r"(?:goal|target)\s+orient(?:ed|ation)", "Results oriented"),
     (r"results?\s+(?:orient(?:ed|ation)|driven|focused)", "Results oriented"),
     # rules 0.4.16, batch 13: [21] `attention to detail` is the eye for detail; [77] `Technical
     # and analytical thinking ability` is two, and `analytical thinking` is analytical skills
@@ -2024,7 +2203,9 @@ _TRAITS = [(re.compile(p), name) for p, name in [
     (r"technical\s+(?:thinking|reasoning|mindset|aptitude)", "Technical thinking"),
     # [5] `Strukturierte, analytische und lösungsorientierte Arbeitsweise`: three traits
     # (not `structured approach to work`, kept as written by the review of batch 10, [81])
-    (r"(?:well\s+)?structured", "Structured"),
+    # rules 0.4.18 (the user, 2026-12-04): the trait is the structured working methods; alone
+    # it was dropped from the explorer as a generic word
+    (r"(?:well\s+)?structured", "Structured working methods"),
 ]]
 
 

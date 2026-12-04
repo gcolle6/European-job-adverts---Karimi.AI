@@ -92,6 +92,17 @@ OVERRIDES = {
     "Object-oriented programming": "Software engineering", "Visual Studio": "Software engineering",
     "Node.js": "Frameworks & libraries", "Read technical drawings": "Business & industry",
     "Open-source": "Software engineering", "Driving licence": OTHER,
+    # the names the review of the explorer made (the user, 2026-12-04): the category of what they joined
+    "Data warehousing": "Data & AI", "AI agents": "Data & AI", "Business Intelligence (BI)": "Data & AI",
+    "Identity and access management (IAM)": "Security & networks", "Trust services": "Security & networks",
+    "Test-driven development (TDD)": "Software engineering", "Webhooks": "Software engineering",
+    "Software development lifecycle (SDLC)": "Software engineering",
+    "Concurrency and multithreading": "Software engineering",
+    "Product lifecycle management (PLM)": "Methods & management",
+    "IT service management (ITSM)": "Methods & management", "Product ownership": "Methods & management",
+    "Customer-facing role": "Soft skills", "Engineering school": EDUCATION,
+    "Data science": "Data & AI", "AI tools": "Data & AI", "AI engineering": "Data & AI",
+    "Solution architecture": "Software engineering",
 }
 _RETRY = 5   # names the model left unanswered are asked again, five at a time
 # What each category holds, for the model: the seeds above are examples, this is the rule.

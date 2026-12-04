@@ -94,7 +94,12 @@ MIN_JOINT = 20
 # below the floor of 30 adverts (20% of items, 50% when the requirement is not in the
 # export at all), which was never shown. So it is a cleaner list and a reading list,
 # not an error filter.
-TAIL_RATIO = 0.5
+# 0.4 since 2026-12-04 (the user's call, rules 0.4.18): the review's merges took the small
+# variants out, so every category's median rose and at 0.5 the floor hid 26 real
+# requirements that were shown (Scala, NLP, Datadog, Storytelling); at 0.4 none that was
+# shown is hidden, and 17 rare but real ones come back (Swift, Penetration testing).
+# Measured on the export's adverts, 2026-12-04.
+TAIL_RATIO = 0.4
 TAIL_MIN_REQUIREMENTS = 20
 TAIL_EXEMPT = (categories.LANGUAGES, categories.EDUCATION)
 TOP_ROLES, TOP_WITH = 12, 30
@@ -158,6 +163,9 @@ GENERIC = {
     "similar role", "thinking level", "data-management role", "design", "integration", "programming",
     "architecture", "infrastructure", "platform", "systems", "solutions", "technology", "technologies",
     "skills", "knowledge", "environment", "environments", "methods", "concepts", "principles",
+    # a topic of debris named after a cut Dutch word (`leergier`): `and`, `combine`, `winform`,
+    # `prompt`, `vault`. Shown as `And` once the floor went to 0.4 (the user, 2026-12-04)
+    "leergier",
 }
 
 # Signals of the run report that say the SPLIT went wrong: these block a run.
@@ -197,21 +205,78 @@ def keep(r: dict) -> str | None:
         return "not_counted"
     if r.get("route") == "damaged":
         return "damaged"
-    if not r.get("req_topic") or r.get("match") == "empty":
+    # a name the rules fixed is its own entry, whatever topic the dictionary gave it (OWN_ENTRY)
+    own = (r.get("space") or "") != "education" and _merged_core(r.get("core") or "") in OWN_ENTRY
+    if not own and (not r.get("req_topic") or r.get("match") == "empty"):
         return "no_topic"
     if errors.degree_flag(r):
         return "degree_suspect"
-    if obj_of(r["req_topic"]) in GENERIC or not obj_of(r["req_topic"]):
+    if not own and (obj_of(r["req_topic"]) in GENERIC or not obj_of(r["req_topic"])):
         return "generic"
     return None
 
 
+# The review of the explorer (the user, 2026-12-04, `New project/REVISIONE_EXPLORE_2026-12-02.md`):
+# topics of the frozen dictionary whose name is not how their requirement is written, so the
+# wording merges of `normalise_req._MERGES` cannot reach them. Read on what each one holds:
+# `cloud infrastructure` holds the cloud-native architectures, `engineering teams` leading them,
+# `process analysis` process improvement, `detailed` the sense of detail ("Detailed knowledge of
+# AWS" is a split to repair, not this). Each topic goes to its requirement; `_merged` then
+# applies the wording merges to the result, so both meet under one name.
+OBJ_MERGES = {
+    "cloud infrastructure": "cloud-native architectures",
+    "access control": "identity and access management",
+    "lead": "leadership",
+    "engineering teams": "leading engineering teams",
+    "process analysis": "continuous improvement",
+    "detailed": "detail oriented",
+    "explain technical concepts to non-technical audiences": "communication",
+    "communication across non-technical stakeholders": "communication",
+    "communication with technical teams": "communication",
+    "the english": "english", "ease with english": "english", "the dutch": "dutch",
+    # a degree with no field, written another way: the rules read them as degrees since 0.4.2-0.4.7
+    "master's": "education: master (any field)", "bac+5": "education: master (any field)",
+    "bachelor's": "education: bachelor (any field)", "hbo": "education: bachelor (any field)",
+    "degree programme": "education: degree (any field)",
+    "successful completion of technical or business studies": "education: degree (any field)",
+}
+# Names that are their own requirement wherever the frozen dictionary placed them (2026-12-04).
+# Found by sending each name the rules write through the dictionary (a new batch's view):
+# `Backend development` sits in the topic `frontend development`, `Embedded systems` in
+# `systems` (dropped as generic), `Operating systems` in `linux systems`, `Product ownership`
+# in the trait `ownership`, `AI agents` in `ai`, `Managing senior stakeholders` in
+# `stakeholders`; `webhooks` in `web`, `trust services` (TrustZone, Trust & Safety) in the
+# trait `trustworthiness`. A row whose core is one of them goes to the entry its name makes,
+# and is not dropped for its topic (`keep`): the rule decides, not the clustering.
+# Names of earlier reviews, found by the same check and moved on the user's call (2026-12-04):
+# `Data science` sat in `data engineering`, `Solution architecture` in the trait `solution
+# oriented`, `AI tools` and `AI engineering` in `ai`.
+OWN_ENTRY = {"Webhooks", "Trust services", "Backend development", "Embedded systems", "Operating systems",
+             "Product ownership", "AI agents", "Managing senior stakeholders",
+             "Data science", "Solution architecture", "AI tools", "AI engineering"}
+# Names the rules write in their known spelling, so the frozen dictionary can place them: an
+# acronym in brackets counts as a name no known core carries, and `Identity and access
+# management (IAM)` came out `nuovo`, with no topic, so the explorer dropped it. A reader sees
+# them with the acronym, as the review named them.
+SHOWN_AS = {
+    "identity and access management": "Identity and access management (IAM)",
+    "software development lifecycle": "Software development lifecycle (SDLC)",
+    "business intelligence": "Business Intelligence (BI)",
+    "it service management": "IT service management (ITSM)",
+    "product lifecycle management": "Product lifecycle management (PLM)",
+}
+
+
 @lru_cache(maxsize=None)
 def _merged(obj: str) -> str:
-    """The user's merges and soft-skill groups (2026-11-24, 2026-11-26), on runs made
-    before them too: `team spirit` and `teamwork` are one requirement in the explorer."""
+    """The user's merges and soft-skill groups (2026-11-24, 2026-11-26, 2026-12-04), on runs
+    made before them too: `team spirit` and `teamwork` are one requirement in the explorer."""
     from karimi import normalise_req
 
+    obj = OBJ_MERGES.get(obj, obj)
+    if obj.startswith("education: "):
+        # `education: bachelor in it` is `education: bachelor in information technology` (0.4.18)
+        return normalise_req.edu_field(obj)
     g = normalise_req.soft_group(obj)
     return g.lower() if g != obj else obj
 
@@ -226,7 +291,12 @@ def _merged_core(core: str) -> str:
 def _merge_q(q: list) -> list:
     """One stored requirement with today's merges: the rows of past runs are kept as
     they were made, so the merges are applied when the explorer is built (2026-11-26)."""
-    return [_merged(q[0]), q[1], q[2], q[3], q[4] if q[2] == "education" else _merged_core(q[4]), *q[5:]]
+    from karimi import normalise_req
+
+    if q[2] == "education":
+        return [_merged(q[0]), q[1], q[2], q[3], normalise_req.edu_field(q[4]), *q[5:]]
+    core = _merged_core(q[4])
+    return [core.lower() if core in OWN_ENTRY else _merged(q[0]), q[1], q[2], q[3], core, *q[5:]]
 
 
 def _req(r: dict) -> list:
@@ -398,7 +468,9 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
     from karimi import normalise_req
 
     rows = in_europe(unique(rows))
-    rows = [{**r, "r": [_merge_q(q) for q in r["r"]]} for r in rows]
+    # today's merges, and today's GENERIC: a word added to the list later (`leergier`, 2026-12-04)
+    # also leaves the rows stored before it, as the merges reach them (`keep` ran when they were stored)
+    rows = [{**r, "r": [q for q in map(_merge_q, r["r"]) if q[0] not in GENERIC]} for r in rows]
     ads = pd.DataFrame([{"posting_id": r["k"], "company": r["c"] or None, "country": r["country"],
                          "seniority": r["sen"], "title_name": r["role"]} for r in rows])
     a = pd.DataFrame([{"posting_id": r["k"], "obj": q[0], "req_group": q[1], "req_space": q[2],
@@ -424,7 +496,8 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
     pg = pa.merge(big[["obj", "req_group"]], on=["obj", "req_group"])
     top = (pg.groupby(["obj", "req_space", "req_core"]).size().reset_index(name="n")
            .sort_values(["n", "req_core"], ascending=[False, True]).drop_duplicates("obj"))
-    names = {o: normalise_req.display(sp, c) for o, sp, c in zip(top.obj, top.req_space, top.req_core)}
+    names = {o: SHOWN_AS.get(o) or normalise_req.display(sp, c)
+             for o, sp, c in zip(top.obj, top.req_space, top.req_core)}
     # Two topics shown under one name are one requirement to a reader (`Responsibility`
     # twice, 2026-11-26): the smaller joins the larger, and the counts are made again.
     first: dict[str, str] = {}

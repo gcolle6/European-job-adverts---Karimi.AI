@@ -45,13 +45,13 @@ def _keys(item: str) -> list[str]:
     ('Minimum 7+ years of experience in Multinational Company environment',
      ['experience in Multinational Company environment']),
     ('Experience leading and shipping large scope technical projects in collaboration with multiple experienced engineers',
-     ['leading technical projects', 'shipping technical projects']),
+     ['Project management', 'shipping technical projects']),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ('Good analytical and problem solving capabilities',
      ['analytical skills', 'problem solving']),  # rules 0.4.10: one group per soft skill (the user, 2026-11-24)
     ('Technical degree (preference in network system administration)',
      ['education: Degree in technical field']),
     ('Very good Python knowledge as well as experience with machine learning, statistics, data analysis and Databricks/Spark',
-     ['Python', 'machine learning', 'statistics', 'Data analysis', 'Databricks', 'Spark']),  # rules 0.4.10, the user's review of batch 8: names split at the slash
+     ['Python', 'machine learning', 'statistics', 'Data analytics', 'Databricks', 'Spark']),  # rules 0.4.10, the user's review of batch 8: names split at the slash
     ('Self-motivated with a passion for renewable energy and sustainability',
      ['Self-motivated', 'renewable energy', 'passion for sustainability']),  # rules 0.4.10: two passions (the user, 2026-11-23)
     ("Bachelor's degree +5 in the field of Artificial Intelligence, Data Science, Computer Science or related discipline",
@@ -65,7 +65,7 @@ def _keys(item: str) -> list[str]:
     ('3–6 years as a software engineer, solutions engineer, or technical partner/integration role',
      ['Software engineering', 'solutions engineer', 'technical partner/integration role']),  # rules 0.4.11: the merges of 2026-11-26
     ('5+ years of experience as a Product Owner or in a similar role within Identity & Access Management (IAM)',
-     ['Product Owner', 'Identity & Access Management']),
+     ['Product ownership', 'Identity and access management']),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ('Strong knowledge and experience in Linux development',
      ['Linux']),
     ('Strong Python skills and hands-on experience with ML libraries',
@@ -120,7 +120,7 @@ def test_context_kept_aside():
     d = normalise_req.decompose("Strong written communication")
     assert (d["key"], d["level"]) == ("communication", "strong")
     d = normalise_req.decompose("leading large scope technical projects in collaboration with multiple experienced engineers")
-    assert d["key"] == "leading technical projects" and "in collaboration with" in d["extra"]
+    assert d["key"] == "Project management" and "in collaboration with" in d["extra"]   # 0.4.18 the name
 
 
 def test_placeholder_never_leaks():
@@ -138,7 +138,7 @@ def test_placeholder_never_leaks():
     ("collaboration", "teamwork"), ("work in multidisciplinary teams", "teamwork"),
     ("Analytical spirit", "analytical skills"), ("analytical thinking", "analytical skills"),
     # not the same thing: leading a team, a product, a field
-    ("leading teams", "leading teams"), ("team management", "team management"), ("Microsoft Teams", "Microsoft Teams"),
+    ("leading teams", "Leadership"), ("team management", "team management"), ("Microsoft Teams", "Microsoft Teams"),
     ("analytics", "Data analytics"), ("analytical problem-solving", "analytical problem-solving"),  # rules 0.4.11: the merges of 2026-11-26
 ])
 def test_soft_skill_groups(core, group):

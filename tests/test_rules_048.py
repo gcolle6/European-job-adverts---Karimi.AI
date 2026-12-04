@@ -39,18 +39,18 @@ def _keys(item: str) -> list[str]:
      ["designing complex solutions", "implementing complex solutions"]),
     ("Experience in developing urban plans", ["developing urban plans"]),
     ("Demonstrated ability to design and communicate complex technical solutions",
-     ["design complex technical solutions", "communicate complex technical solutions"]),
+     ["design complex technical solutions", "communication"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Used to design and implement networks", ["design networks", "implement networks"]),
     ("Proven experience supporting production systems with high availability", ["supporting production systems"]),
     ("Experience building and maintaining CI/CD pipelines", ["CI/CD"]),
     ("Experience working in agile teams", ["agile teams"]),
     # areas after the object are requirements
     ("Strong interpersonal skills and ease working with Business, IT, Security, Risk, Legal, Finance",
-     ["interpersonal", "Business", "IT", "Security", "Risk", "Legal", "Finance"]),
+     ["interpersonal", "Business", "IT", "Security", "Risk", "Legal", "Finance"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     # the rest of the notes
     ("Clear written and verbal communication skills", ["communication"]),  # rules 0.4.9: `skills` goes too (batch 7)
     ("Technical and transverse leadership", ["leadership"]),
-    ("Experience with Business Intelligence projects using BI tools", ["BI tools"]),
+    ("Experience with Business Intelligence projects using BI tools", ["Business Intelligence"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Strong understanding of how data architecture influences data quality", ["data architecture"]),
     ("Sufficient technical depth in machine learning, data systems, or applied ML",
      ["machine learning", "data systems", "applied ML"]),

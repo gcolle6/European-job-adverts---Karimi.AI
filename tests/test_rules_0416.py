@@ -39,7 +39,7 @@ def _keys(item: str) -> list[str]:
 
 @pytest.mark.parametrize("item,keys", [
     # traits in a list under one kind-word, each its own: [5], [77], [83]
-    ("Structured, analytical and solution-oriented working methods", ["Structured", "analytical skills", "Solution oriented"]),
+    ("Structured, analytical and solution-oriented working methods", ["Structured working methods", "analytical skills", "Solution oriented"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Technical and analytical thinking ability", ["Technical thinking", "analytical skills"]),
     ("Excellent analytical and creative problem-solving skills.", ["analytical skills", "problem solving"]),
     ("Analytical and problem-solving skills", ["analytical skills", "problem solving"]),
@@ -62,7 +62,7 @@ def _keys(item: str) -> list[str]:
     ("Experience in large-scale distributed systems", ["distributed systems"]),
     # the aspects of one named product are that product: [96]
     ("Strong understanding of SharePoint Online architecture, governance, permissions, security, sharing, "
-     "storage, search, and lifecycle management", ["SharePoint Online"]),
+     "storage, search, and lifecycle management", ["SharePoint"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ("Knowledge of SAP modules (FI, CO, MM)", ["SAP", "FI", "CO", "MM"]),
     # a generic part after a named one is its setting: [9]
     ("Knowledge in the Windows client environment and in the common client operating systems",

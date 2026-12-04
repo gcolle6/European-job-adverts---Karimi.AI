@@ -44,7 +44,7 @@ def _keys(item: str) -> list[str]:
     # [33] team spirit is teamwork, also when a list of areas follows
     ("Excellent team spirit and ease in working with IT and trade partners", ["teamwork", "IT", "trade partners"]),
     ("Strong team spirit and communication skills", ["teamwork", "communication"]),
-    ("Interpersonal skills and ease working with Business, IT, Security", ["Interpersonal", "Business", "IT", "Security"]),
+    ("Interpersonal skills and ease working with Business, IT, Security", ["interpersonal", "Business", "IT", "Security"]),  # rules 0.4.18: the explorer's merges (2026-12-04)
     # [78] praise in a row is one run; the field said again in the object adds nothing; one per verb
     ("Strong, proven frontend expertise in architecting and building complex frontend applications",
      ["architecting complex frontend applications", "building complex frontend applications"]),

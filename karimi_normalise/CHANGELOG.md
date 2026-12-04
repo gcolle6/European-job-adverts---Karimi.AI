@@ -819,6 +819,59 @@ Format: version · date · what changed · how it was measured.
   by the whole suite: `or in a similar role within Identity & Access
   Management` is two asks (the batch 7 decision), so `or in similar roles` is
   taken off only when no field follows. 882 tests.
+- **0.4.18** · 2026-12-04 · the user's review of the explorer
+  (`New project/REVISIONE_EXPLORE_2026-12-02.md`, parts A and E, the
+  recommendations included): about 80 merges, each decided on what the entry
+  holds, not on its name (10 proposals of 2026-12-02 were wrong by name and
+  were corrected before the decision: `Trustworthiness` held Trust & Safety,
+  `Cloud-native development` was the generic `cloud` topic). *Fixed rules,
+  for new batches too*: the wordings in `_MERGES` (a new batch writes the
+  agreed name: OOP is Object-oriented programming, Initiative and Self-starter
+  are Proactive, flexibility is adaptability, Learn quickly is Willingness to
+  learn, Product Owner is Product ownership, SharePoint Online is SharePoint,
+  Scrum Master is Scrum...); a degree's field in `_FIELD_NAMES` (Business is
+  Business Administration, Information Security is Cybersecurity, Informatics
+  is Computer Science, scientific is Science; whole fields only, `Business
+  Informatics` stays); `practice` and `smooth` around a language; `Explain
+  technical concepts to non-technical audiences` is communication, the
+  audience aside; the trait `Structured` is Structured working methods (the
+  user's call; alone it was dropped from the explorer as generic). Trust
+  services, TrustZone and Trust & Safety are `Trust services`, not the trait
+  (the user's change to the proposal). *The explorer* (`explore.py`): the
+  topics of stored rows join (`OBJ_MERGES`, `_merged`, `edu_field`); a name the
+  rules fixed is its own entry whatever topic the frozen dictionary gave it,
+  and is not dropped for it (`OWN_ENTRY`: Backend development sat in `frontend
+  development`, Embedded systems in `systems` and was dropped as generic,
+  Operating systems in `linux systems`, Product ownership in the trait
+  `ownership`; and, the user's call on earlier names, Data science in `data
+  engineering`, Solution architecture in the trait `solution oriented`, AI
+  tools and AI engineering in `ai`); an acronym in brackets made a name the
+  dictionary placed `nuovo`, with no topic, so the rules write the known
+  spelling and the explorer shows the acronym (`SHOWN_AS`); the category floor
+  is 0.4 of the median, was 0.5 (the user's call: the merges took the small
+  variants out, every median rose, and 26 real requirements that were shown,
+  Scala, NLP, Datadog, would have been hidden); the topic of debris `leergier`
+  (shown as `And`) is generic, and a word added to GENERIC now also leaves the
+  rows stored before it when the explorer is built. Kept apart, on reading: `Intercultural` (a
+  trait), `Self-organized`, `access control` as a word (rules 0.3.0; its topic
+  joins), `lead` alone as a trait. *Measured*: `rule_diff` on 4,000 items of
+  batches 1-14 against 0.4.17, 229 change: 224 only by the name (each an
+  approved merge, or its capital), 5 read one by one and intended (`identity`
+  and `access management`, cut apart, are one ask; `Self-starter` and
+  `proactive` in one item count once; `analytical and complex problem-solving`
+  is two, as `analytical and creative` in 0.4.16; the audience aside;
+  Information Security beside Cybersecurity counts once). One regression found
+  by that reading and fixed: `lead` alone as a trait took its context (`Leads
+  with strong agile project management skills` became Leadership). Every name the rules write sent through
+  dictionary 0.4.6 (125 names; 5 do not reach their entry: Career ambition,
+  Technical thinking and Network protocols are near-synonyms of the topic they
+  sit in, left on purpose; a bullet `Leading engineering teams` or `Trust
+  services` alone reads its capital first word as a name, as in 0.4.17); the
+  explorer rebuilt on the export's adverts: 738 entries shown before, 699
+  after, none that was shown is hidden, 49 new names. A first version of these
+  rules reached the wrong entry in 17 of 98 cases of a new batch: the tests on
+  the rules alone did not show it, sending the names through the dictionary
+  did. 1,113 tests.
 
 ## Dictionary
 

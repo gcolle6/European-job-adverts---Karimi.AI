@@ -100,7 +100,7 @@ def _keys(item: str) -> list[str]:
     ('Experience as a Data Engineer',
      ['Data engineering']),
     ('Take initiative',
-     ['Initiative']),
+     ['Proactive']),  # rules 0.4.18: the explorer's merges (2026-12-04)
     ('Communication across non-technical stakeholders',
      ['communication']),
     ("Master's degree in AI",
