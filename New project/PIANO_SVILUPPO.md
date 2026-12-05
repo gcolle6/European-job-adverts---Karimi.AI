@@ -749,6 +749,41 @@ tutti, due regressioni trovate e corrette. Ogni nome nel dizionario 0.4.7: a pos
 tre quasi sinonimi lasciati apposta. Prossimo: la catena 0.4.19 / dizionario 0.4.8 (una sola,
 decisa prima chi la lancia), poi `name_check.py` sul dizionario nuovo prima del deploy.
 
+**Chiusura dei dati nuovi: lotti 16-19 (2026-12-05).** Catena 0.4.19 / dizionario 0.4.8
+(parità 99,3%; giudice sul riferimento: gruppi rifiutati 10,0% contro 13,3%, temi 15,0% contro
+17,0%), `name_check` a posto tranne i tre quasi sinonimi, deploy (/health 0.4.19 / 0.4.8+a27),
+base di Explore nel bucket. Decisione della persona: gli ultimi lotti di fila, senza giri di
+regole in mezzo, per chiudere questi dati. Lotto 16 (job `3179af3f84e579c6`): **giallo 4,96%**
+(Inspector 2,2, giudice gruppi 0,9, giudice temi 1,9). Lotto 17 (`ca22e1b56dfa8f15`, 934
+annunci): **giallo 4,72%** (2,2 / 0,8 / 1,8). Giudice affidabile in tutti e due. **I lotti 18
+e 19 sono vuoti** (`4cb2f90615fbbdb7`, `d5aeb9378b79c299`): errore di conteggio nel piano, non
+del sistema. `external_job.py` salta i 1.320 annunci senza `must_have` (scritto già il 15/11),
+quindi gli annunci da mandare erano 16.934 e i lotti 17, non 19. I due run vuoti restano nella
+storia dei run (30) ma non nella stima degli errori (17 run).
+
+Bilancio dei 17 lotti:
+
+| | |
+|---|---|
+| Annunci mandati | 16.934, tutti quelli con un must-have; 268.669 requisiti |
+| Colore | 13 gialli, 4 rossi, nessun verde. Rossi: 1 e 2 per i segnali di copertura, prima che il colore seguisse gli errori; 5 e 7 con 6,7% e 6,6% stimati |
+| Errori stimati dagli agenti | dal lotto 8 tra 3,5% e 5,5%; gli ultimi sei (12-17) tra 4,0% e 5,0% |
+| Revisione della persona, 100 item | sbagliati: 25, 41, 37 nei lotti 2-4; da 14 a 26 nei lotti 5-10; 17, 6, 17 nei lotti 11-13. Lotti 1 e 14-17 non rivisti |
+| Ritest con regole più nuove | lotti 1-5 e 6-10, tutti verso il 4,5-5%; 11-17 non rifatti |
+| Explore | 23.775 annunci: 15.619 dell'export e 8.156 europei dai run controllati |
+
+Come leggerlo. **La stima e la revisione non misurano la stessa cosa**: la revisione conta gli
+item con almeno un errore, split compreso; la stima conta i requisiti, e solo gli errori che gli
+agenti vedono. Nei lotti 11-13 l'Inspector ha segnalato da 0 a 3 dei 6-17 item che la persona
+ha trovato sbagliati. La stima è piatta dal lotto 8; la revisione è l'unico numero che conta
+tutto, e nei lotti 11-13 dice circa un item su sei.
+
+Restano aperti, per un lavoro futuro e non per un altro giro su questi dati:
+`Work independently and as part of a collaborative team` (42 annunci) e `You can work
+independently` (37) sono ancora voci a sé in Explore, non Autonomy e Teamwork; D10 (`permanent
+travel`, trasferte, `displacement` → Willingness to travel); i tre quasi sinonimi; la route
+`llm`, in attesa della misura dei modelli aperti.
+
 ### Revisione umana e Curator (2026-11-17)
 
 * **Revisione di una persona**: l'unico numero che conta tutti gli errori,
