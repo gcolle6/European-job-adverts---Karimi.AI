@@ -776,7 +776,7 @@ Come leggerlo. **La stima e la revisione non misurano la stessa cosa**: la revis
 item con almeno un errore, split compreso; la stima conta i requisiti, e solo gli errori che gli
 agenti vedono. Nei lotti 11-13 l'Inspector ha segnalato da 0 a 3 dei 6-17 item che la persona
 ha trovato sbagliati. La stima è piatta dal lotto 8; la revisione è l'unico numero che conta
-tutto, e nei lotti 11-13 dice circa un item su sei.
+tutto, e nei lotti 11-13 dice da 6 a 17 item sbagliati su 100.
 
 Restano aperti, per un lavoro futuro e non per un altro giro su questi dati:
 `Work independently and as part of a collaborative team` (42 annunci) e `You can work
