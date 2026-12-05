@@ -758,8 +758,13 @@ regole in mezzo, per chiudere questi dati. Lotto 16 (job `3179af3f84e579c6`): **
 annunci): **giallo 4,72%** (2,2 / 0,8 / 1,8). Giudice affidabile in tutti e due. **I lotti 18
 e 19 sono vuoti** (`4cb2f90615fbbdb7`, `d5aeb9378b79c299`): errore di conteggio nel piano, non
 del sistema. `external_job.py` salta i 1.320 annunci senza `must_have` (scritto già il 15/11),
-quindi gli annunci da mandare erano 16.934 e i lotti 17, non 19. I due run vuoti restano nella
-storia dei run (30) ma non nella stima degli errori (17 run).
+quindi gli annunci da mandare erano 16.934 e i lotti 17, non 19. **I due run vuoti sono stati
+tolti lo stesso giorno**, su richiesta della persona: file del job, decisioni e righe di Explore,
+righe della storia dei run (30 → 28, il resto identico al byte, caricato con
+`--if-generation-match`); Explore rifatto con la sweep (18 run, stessi 23.775 annunci).
+Contavano anche nella stima degli errori, come due run verdi allo 0%: sul sito la media era
+4,19% su 17 run, senza di loro è **4,75% su 15**. Avevo scritto il contrario prima di toglierli:
+i 17 run della stima erano i lotti 3-17 più i due vuoti, non i lotti 1-17.
 
 Bilancio dei 17 lotti:
 
@@ -782,7 +787,9 @@ Restano aperti, per un lavoro futuro e non per un altro giro su questi dati:
 `Work independently and as part of a collaborative team` (42 annunci) e `You can work
 independently` (37) sono ancora voci a sé in Explore, non Autonomy e Teamwork; D10 (`permanent
 travel`, trasferte, `displacement` → Willingness to travel); i tre quasi sinonimi; la route
-`llm`, in attesa della misura dei modelli aperti.
+`llm`, in attesa della misura dei modelli aperti; **un run senza requisiti entra nella stima
+degli errori come verde allo 0% e nel conto dei run di Explore** (`dashboard.aggregate`,
+`explore.gate`): da escludere nel codice alla prossima versione, qui è stato tolto a mano.
 
 ### Revisione umana e Curator (2026-11-17)
 
