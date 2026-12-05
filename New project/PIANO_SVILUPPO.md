@@ -774,7 +774,7 @@ Bilancio dei 17 lotti:
 | Colore | 13 gialli, 4 rossi, nessun verde. Rossi: 1 e 2 per i segnali di copertura, prima che il colore seguisse gli errori; 5 e 7 con 6,7% e 6,6% stimati |
 | Errori stimati dagli agenti | dal lotto 8 tra 3,5% e 5,5%; gli ultimi sei (12-17) tra 4,0% e 5,0% |
 | Revisione della persona, 100 item | sbagliati: 25, 41, 37 nei lotti 2-4; da 14 a 26 nei lotti 5-10; 17, 6, 17 nei lotti 11-13. Lotti 1 e 14-17 non rivisti |
-| Ritest con regole più nuove | lotti 1-5 e 6-10, tutti verso il 4,5-5%; 11-17 non rifatti |
+| Ritest con regole più nuove | lotti 1-5 e 6-10, tutti verso il 4,5-5%; 11-17 saltato per decisione della persona (già girati su regole recenti, 4,0-5,0%) |
 | Explore | 23.775 annunci: 15.619 dell'export e 8.156 europei dai run controllati |
 
 Come leggerlo. **La stima e la revisione non misurano la stessa cosa**: la revisione conta gli
