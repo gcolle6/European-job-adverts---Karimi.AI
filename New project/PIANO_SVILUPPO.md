@@ -818,6 +818,22 @@ peggioramenti trovati leggendo e corretti prima del rilascio, ognuno ora un cont
 `tests/test_rules_0420.py`. I test sono 1.325. Nessun detector nuovo per gli agenti in questo giro:
 i dati nuovi sono chiusi.
 
+Rilascio lo stesso giorno: catena 0.4.20 / dizionario 0.4.9 (parità 99,35%; giudice sul
+riferimento: gruppi rifiutati 7,3% contro 10,0%, temi 7,0% contro 15,0%, su 150 e 100 coppie),
+deploy con il passo 20 (/health 0.4.20 / 0.4.9+a33, revisione `karimi-api-00032`), base di Explore
+caricata nel bucket (la base 0.4.19 salvata in `backup/explore_base_0.4.19.jsonl`) e Explore
+ricostruito con la sweep: 23.775 annunci, 1.035 voci (1.032 prima). Dati di riserva del sito: 714
+voci, commit `ae704d6` del repo del sito. **Due difetti lasciati per il prossimo giro, decisione
+della persona**: la voce `Process` (152 annunci) compare in Explore perché nel dizionario 0.4.9 il
+gruppo si chiama `process` e non più `processes`, che è in `explore.GENERIC` (una parola da
+aggiungere, poi il passo 18 e la sweep); e **il lotto locale decide il tipo delle parole nel
+contesto sbagliato**: `split_must_have.py` chiama `decompose` dopo aver diviso tutti gli item, così
+`pos.tag` legge l'ultimo item diviso e non quello del requisito, e l'ordine degli item cambia da un
+processo all'altro. Effetto visto: `Willingness to work together in the team` diventa `Willingness
+to work` con `together in the team` come qualificatore (P6), mentre l'API dà la chiave intera; è
+anche la ragione per cui la parità tra API e lotto si ferma al 99,3%. Correzione: `pos.set_context`
+dell'item prima del suo `decompose`, poi una catena nuova (dizionario 0.4.10).
+
 ### Revisione umana e Curator (2026-11-17)
 
 * **Revisione di una persona**: l'unico numero che conta tutti gli errori,
