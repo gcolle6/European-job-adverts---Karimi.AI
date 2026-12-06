@@ -4158,6 +4158,17 @@ def _review_0420(s: str) -> str:
     # b15 [82] `Judgment about when to use AI and when to override it`: AI
     s = re.sub(r"^(?:(?:good|sound|strong)\s+)?judge?ment\s+(?:about|on|of|regarding)\s+when\s+to\s+(?:use|apply|rely\s+on|"
                r"trust)\s+(?P<x>[^,;]+?)(?:\s+and\s+when\s+.+)?\s*\.?$", r"\g<x> (judgment on when to use it)", s, flags=re.I)
+    # b15 [64] `Oracle PL/SQL` is two asks, the database and the language (the user's answer of 2026-12-06)
+    s = re.sub(r"\bOracle\s+(PL\s*/\s*SQL)\b(?!\s+(?:developer|engineer|programmer|consultant|specialist)s?\b)",
+               r"Oracle and \1", s)
+    # b17 [5] `understand and interpret drawings, BOMs and procedures`: two verbs that say one thing; one is
+    # kept and said again before each object (the user's answer of 2026-12-06)
+    m = re.search(r"\b(?P<v1>understand|read|interpret|comprehend)\s+and\s+(?P<v2>understand|read|interpret|comprehend)\s+"
+                  r"(?P<objs>[^;()]+?)\s*\.?$", s, re.I)
+    if m and m.group("v1").lower() != m.group("v2").lower():
+        objs = [o for o in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", m.group("objs")) if o.strip()]
+        said = [f"{m.group('v2')} {o.strip()}" for o in objs]
+        s = s[:m.start()] + (", ".join(said[:-1]) + f" and {said[-1]}" if len(said) > 1 else said[0])
     # b15 [2] `You are communicative and customer-friendly`: the address goes before the traits are read
     # (only before traits in a row: `You are looking for an internship ...` names nothing, rules 0.4.19)
     s = re.sub(r"^(?:you\s+are|you['’]re)\s+(?=[a-z][\w-]*\s*(?:,|\band\b)\s*[a-z][\w-]*\s*\.?$)", "", s, flags=re.I)

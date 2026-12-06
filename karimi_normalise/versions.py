@@ -19,7 +19,7 @@ import hashlib
 from pathlib import Path
 
 RULES_VERSION = "0.4.20"
-RULES_FINGERPRINT = "64928722ba8daefb"
+RULES_FINGERPRINT = "fbd5cdb940b31812"
 
 ROOT = Path(__file__).resolve().parents[1]
 # Every file whose change can change an output. `config.py` holds analysis

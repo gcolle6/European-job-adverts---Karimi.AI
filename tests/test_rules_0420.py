@@ -188,6 +188,37 @@ def test_review_of_batches_14_to_17(item, keys):
     assert _keys(item) == keys
 
 
+@pytest.mark.parametrize("item,keys", [
+    # b15 [64] `Oracle PL/SQL` is two (the user's answer of 2026-12-06: `due`); a role stays one
+    ("Solid database development expertise using Oracle PL/SQL", ["Oracle", "PL/SQL"]),
+    ("Experience as Oracle PL/SQL developer", ["Oracle PL/SQL developer"]),
+    # b17 [5] two verbs that say one thing: one of them, said again before each object (`tieni un verbo
+    # solo dei due e ripetilo per i tre elementi`); `BOM` is a common noun, not a name
+    ("Ability to understand and interpret drawings, BOMs and procedures",
+     ["interpret drawings", "interpret BOMs", "interpret procedures"]),
+    ("Ability to read and understand technical drawings", ["understand technical drawings"]),
+    # b17 [6] what the structure is for names the ask (`fai solo production-grade AI`); a level still a level
+    ("Experience in designing deployment architectures for production-grade AI", ["production-grade AI"]),
+    ("Production-grade experience with Kubernetes", ["Kubernetes"]),
+    ("Experience building data pipelines for Snowflake", ["Snowflake"]),
+    # b17 [99] the whole phrase (`usa tutta la frase`): what follows the passion is generic
+    ("Passion for New Business", ["Passion for New Business"]),
+    ("Passion for new technologies", ["Passion for new technologies"]),
+    ("Passion for building scalable systems", ["building systems"]),
+    # read on the rule_diff of the answers: `Must have` opening an item was the key of all its parts, and
+    # parts with the same key were dropped
+    ("Must have the ability to read and comprehend game descriptions, help screens, and pay glasses.",
+     ["comprehend game descriptions", "comprehend help screens", "comprehend pay glasses"]),
+    ("Must have experience in Python", ["Python"]),
+    ("Must have: Python, SQL", ["Python", "SQL"]),
+    ("Must be fluent in German", ["language: German"]),
+    ("Must have a clear criminal record and a clean driving record", ["clear criminal record", "clean driving record"]),
+    ("Must be pursuing a degree in Computer Science", ["education: Student in Computer Science"]),
+])
+def test_the_users_answers(item, keys):
+    assert _keys(item, translated=False) == keys
+
+
 def test_the_translators_words():
     # b16 [57] the Lithuanian `tarpfunkcinius` (cross-functional) came out `telephonic`
     item = "Gebėjimo savarankiškai organizuoti darbą ir koordinuoti tarpfunkcinius procesus"

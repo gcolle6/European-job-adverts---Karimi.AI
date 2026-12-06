@@ -199,6 +199,9 @@ def normalise_requirement(atom: str, translated: bool) -> str:
     # in X (`Tertiary degree in X`: `DEGREES`); D33 `Comfortable working with data` is the affinity
     # with data (A9), not `data` under the frame `comfortable`
     out = _YOU_RE.sub("", out)
+    # rules 0.4.20: `Must have the ability to read and comprehend X, Y and Z` gave the key `Must have` to all
+    # three, and two were dropped as the same key: the opening says it is required, not what
+    out = re.sub(r"^(?:must|should|shall)\s+(?:have\s+been|have|be|possess|hold|show)\s+(?!:)(?=\S)", "", out, flags=re.I)
     out = _AVAIL_TRAVEL_RE.sub("Willingness to travel", out)
     out = _AVAIL_ONCALL_RE.sub("On-call duty", out)
     # the kind of work in lower case: `(Support)` in capitals read as a name and took the key back
@@ -667,6 +670,9 @@ def _lead_level(words: list[str], k: int) -> bool:
     if w == "professional" and re.match(r"(?:card|licen[cs]es?|registration|title|accreditation|"
                                         r"membership|body|association|indemnity)$", nxt, re.I):
         return False
+    # `production-grade AI` is a kind of AI, not a level (b17 [6], the user's answer of 2026-12-06)
+    if w in ("production-grade", "production-level", "enterprise-grade") and nxt in _CATEGORY_NAMES:
+        return False
     return True
 _LEVEL_RANK = {"": 0, "basic": 1, "good": 2, "strong": 3, "advanced": 3, "expert": 4}
 _HEAD_RE2 = re.compile(
@@ -870,7 +876,8 @@ _TECH_TAIL = {
 }
 
 
-_NOT_NAMES = {"IT", "HR", "OR", "AND"}
+# `BOM` is a bill of materials, a common noun (rules 0.4.20: `interpret BOMs` kept its verb, the user's answer)
+_NOT_NAMES = {"IT", "HR", "OR", "AND", "BOM", "BOMs"}
 # words in front of a frame noun that say what kind, not what (rules 0.4.4)
 # A setting or the people worked with, and nothing else (rules 0.4.9, the review of batch 7)
 _SETTING_ONLY_RE = re.compile(
@@ -1065,7 +1072,9 @@ _EVALUATIVE_ADJ_RE = re.compile(
     r"^(?:clean(?!\s+(?:code|architecture|coding|room|driving|criminal|record|sheet)\b)|"
     r"scalable|highly\s+available|available|robust|modern|popular|reliable|secure|large-scale|cutting-edge|"
     r"stable|mission-critical|horizontally\s+scalable|maintainable|performant|high-quality|well-tested|"
-    r"state-of-the-art|latest|current|common|well-known|clear|accurate|actionable|prioriti[sz]ed|other|"
+    # (`clear criminal record` is the ask itself, rules 0.4.20)
+    r"state-of-the-art|latest|current|common|well-known|clear(?!\s+(?:criminal|police|driving)?\s*record)|accurate|"
+    r"actionable|prioriti[sz]ed|other|"
     r"(?-i:responsible)(?=\s+AI\s+[a-z])|impactful)\s*,?\s+"
     r"(?:and\s+)?(?=\S)", re.I)
 _BASED_RE = re.compile(r"^(?P<x>[A-Z][\w.+#]*)-based\s+(?P<y>.+)$")
@@ -1146,9 +1155,13 @@ def _review_045(core: str) -> tuple[str, str]:
                  r"(?:eye|passion|appetite|enthusiasm|love|appreciation|flair|feel|feeling|instinct|nose|knack)\s+"
                  r"(?:for|towards?|of)\s+(?=\S)|"
                  r"^passionate\s+about\s+(?=\S)", c, re.I)
+    # (rules 0.4.20, b17 [99]: `Passion for New Business` stays whole, the user's answer: what follows is
+    # generic however it is capitalised)
     if m and (len(c[m.end():].split()) >= 2 or _name_runs(c[m.end():])
               or soft_group(c[m.end():]) != c[m.end():]) \
-            and not re.match(r"details?\b", c[m.end():], re.I):
+            and not re.match(r"details?\b", c[m.end():], re.I) \
+            and not re.fullmatch(r"(?:new\s+)?(?:business(?:es)?|technolog(?:y|ies)|things|ideas|challenges|people|customers|"
+                                 r"clients|results|quality|work|sales|growth|success)", c[m.end():].strip(" ."), re.I):
         c, moved = c[m.end():], moved + [m.group().strip()]
     # [2] `data structuring for real-time business evaluation`: what it is for, aside
     m = re.match(r"^(?P<x>(?:[\w-]+\s+){0,2}[\w-]+(?:ing|ion|ment|sis))\s+(?P<y>for\s+.+)$", c, re.I)
@@ -1394,6 +1407,12 @@ def _review_0420_core(core: str) -> tuple[str, str]:
                  r"(?:,|\band\b)?\s*)+)\s+(?P<x>reporting)$", c, re.I)
     if m:
         c, moved = m.group("x"), moved + [m.group("a").strip(" ,")]
+    # b17 [6] `deployment architectures for production-grade AI`: what the structure is for names the ask, the
+    # structure goes aside (the user's answer of 2026-12-06: `production-grade AI`); a name wins, as ever
+    m = re.match(r"^(?P<x>(?:[\w-]+\s+){0,3}(?:architectures?|systems?|solutions?|infrastructures?|platforms?|pipelines?|"
+                 r"frameworks?|environments?|tooling|tools))\s+for\s+(?P<y>(?:[\w-]+\s+){0,2}[\w./+#-]+)$", c, re.I)
+    if m and not _name_runs(m.group("x")) and _name_runs(m.group("y")):
+        c, moved = m.group("y"), moved + [f"{m.group('x')} for"]
     # b14 [19] `implementing prompt engineering`: the practice is the ask
     m = re.match(r"^(?:implementing|applying|practi[sc]ing)\s+(?P<x>(?:[\w-]+\s+){0,2}(?:engineering|management))$", c, re.I)
     if m:

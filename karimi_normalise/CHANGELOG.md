@@ -946,19 +946,27 @@ Format: version · date · what changed · how it was measured.
   sens de l'organisation` half translated, the Turkish `güçlü` (`powerful`) and
   `Having`. *Found while reading*: `Ability to work in a team` was `team` (the
   edge rule cut `work in` before the soft skill was read); `Clean code` was
-  `Clean`. *Set aside for the language model* (six, in
+  `Clean`; `Must have` / `Must be` opening an item was the key of all its
+  parts, and parts with one key were dropped (`Must be pursuing a degree in X`
+  is now a student in X). *Set aside for the language model* (six, in
   `New project/output/llm_set_aside/`, local): a Chinese list of architecture
   patterns, the Swiss vocational training, a Chinese sentence on learning, a
   verb with two objects into three results, two sentences with a relative
-  clause. *Left for the user* (four): `Oracle PL / SQL`, `understand and
-  interpret drawings, BOMs and procedures`, `deployment architectures for
-  production-grade AI`, `Passion for New Business`. *Changed readings*: the
+  clause. *The user's answers* (same day, four items with no clear note):
+  `Oracle PL/SQL` is two, Oracle and PL/SQL (a role stays one); two verbs
+  that say one thing keep one, said again before each object (`interpret
+  drawings`, `interpret BOMs`, `interpret procedures`; `BOM` is no name); what
+  a structure is for names the ask when it is a name (`deployment
+  architectures for production-grade AI` is production-grade AI, and
+  `production-grade` before AI is no level); `Passion for New Business` stays
+  whole, the attitude kept before a generic object however it is written.
+  *Changed readings*: the
   batch 9 test `Proficiency in Python, with practical experience building
   applications using LLMs` is now Python alone; `Excellent relational skills`
-  is `relational skills`. *Measured*: the 69 items the rules can read come out
-  as the notes say (69 of 69; 2 of 79 were right already before).
+  is `relational skills`. *Measured*: the 73 items the rules can read come out
+  as the notes and answers say (73 of 73; 2 of 79 were right already before).
   `rule_diff` against 0.4.19 on 4,000 items of batches 14-17 and 3,000 of
-  batches 1-13, every changed line read: 49 and 29 change, all intended (the
+  batches 1-13, every changed line read: 58 and 36 change, all intended (the
   review's own items, `technical skills` and the other frames kept, teamwork
   and autonomy read whole, degrees and languages recovered, `or other X`
   filler gone, versions with `or higher`). The first draft changed 95 and 60:
@@ -967,7 +975,7 @@ Format: version · date · what changed · how it was measured.
   dropped with it, every word in -al taken for a quality, `IT Operations or
   system administration`, `Concepts and Tools like Selenium`, a version
   already in a bracket, `work effectively` left alone), each now a control
-  in `tests/test_rules_0420.py`. 1,309 tests.
+  in `tests/test_rules_0420.py`. 1,325 tests.
 
 ## Dictionary
 
