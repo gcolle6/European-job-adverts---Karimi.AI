@@ -791,6 +791,29 @@ travel`, trasferte, `displacement` → Willingness to travel); i tre quasi sinon
 degli errori come verde allo 0% e nel conto dei run di Explore** (`dashboard.aggregate`,
 `explore.gate`): da escludere nel codice alla prossima versione, qui è stato tolto a mano.
 
+**Revisione dei lotti 14-17 e regole 0.4.20 (2026-12-06).** La persona ha rivisto i quattro
+lotti che mancavano: sbagliati 17, 25, 12 e 21 su 100 (il 14 girava con le regole 0.4.16, il 15
+con la 0.4.18, il 16 e il 17 con la 0.4.19). La sua richiesta: trasformare gli errori in regole,
+ritestare finché sono divisi bene, e mettere da parte per un modello linguistico le frasi che
+nessuna regola legge. Le righe sono 79: le 75 sbagliate e 3 segnate giuste con una correzione nella
+nota. Esito con le regole 0.4.20: **69 su 69 di quelle leggibili con le regole escono come dice la
+nota** (prima 2 su 79). **6 messe da parte per l'LLM** (elenco locale in
+`New project/output/llm_set_aside/`): una lista cinese di architetture, la formazione svizzera di
+base con FA/HF, una frase cinese sull'imparare, un verbo con due oggetti in tre risultati, due
+frasi con una relativa. **4 domande alla persona**, lasciate come sono: `Oracle PL / SQL` (uno o
+due?), `understand and interpret drawings, BOMs and procedures`, la nota che toglie `deployment`
+da `deployment architectures`, `Passion for New Business`. Le letture nuove, una regola per tipo,
+sono nel CHANGELOG; due cambiano letture vecchie e vanno dette: `, with experience X` dopo un
+requisito è il suo contesto (le note `NET 8` e `C`; il test del lotto 9 con `building applications
+using LLMs` ora dà solo Python), e una cornice su una parola sola che da sola non dice niente resta
+nella chiave (`admin skills`, `technical understanding`; `relational` diventa `relational skills`).
+Due errori trovati leggendo, non nelle revisioni: `Ability to work in a team` era `team`, `Clean
+code` era `Clean`. Confronto riga per riga contro la 0.4.19 su 7.000 frasi dei lotti 1-17:
+cambiano 49 frasi su 4.000 dei lotti 14-17 e 29 su 3.000 dei lotti 1-13, tutte lette e volute.
+La prima versione delle regole ne cambiava 95 e 60: una ventina di peggioramenti trovati leggendo
+e corretti prima del rilascio, ognuno ora un controllo in `tests/test_rules_0420.py`. I test sono
+1.309. Nessun detector nuovo per gli agenti in questo giro: i dati nuovi sono chiusi.
+
 ### Revisione umana e Curator (2026-11-17)
 
 * **Revisione di una persona**: l'unico numero che conta tutti gli errori,

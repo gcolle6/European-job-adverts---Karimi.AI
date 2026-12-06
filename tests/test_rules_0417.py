@@ -302,7 +302,8 @@ def test_relational_sql_is_not_the_soft_skill_relational():
     assert _keys("Knowledge of relational SQL") == ["relational SQL"]
     assert _keys("Experience with Relational SQL") == ["Relational SQL"]
     # controls: the soft skill stays what it was, and a plain name beside the word still wins
-    assert _keys("Excellent relational skills") == ["relational"]
+    # (rules 0.4.20: a quality alone names nothing, the frame stays, `admin skills`, `technical understanding`)
+    assert _keys("Excellent relational skills") == ["relational skills"]
     assert _keys("Experience with relational databases such as PostgreSQL") == ["PostgreSQL"]
 
 

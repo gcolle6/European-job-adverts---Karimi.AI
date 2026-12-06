@@ -77,8 +77,10 @@ def _keys(item: str) -> list[str]:
      ['Java', 'C', 'C++', 'Python']),
     ('Experience building backend services and APIs using .NET/C# or Python',
      ['.NET', 'C#', 'Python']),
+    # rules 0.4.20: after `, with experience` comes the context of the ask before it (the user's notes on
+    # batches 14-15: `Proficient in .NET 8, with working knowledge of .NET Framework` is `NET 8`)
     ('Proficiency in Python, with practical experience building applications using LLMs',
-     ['Python', 'building applications using LLMs']),
+     ['Python']),
     ('Experience with cloud infrastructure, including Kubernetes, Google Cloud Platform, and Amazon Web Services',
      ['Kubernetes', 'GCP', 'AWS']),
     ('Experience with Git/GitHub and Agile/Scrum',

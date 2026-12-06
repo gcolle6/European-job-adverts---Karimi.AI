@@ -1176,6 +1176,8 @@ _DEG_WORD = (r"(?:bachelor(?:'s|’s|s)?|master\s*2(?!\d)|master(?:'s|’s|s)?|b
              r"m\.?\s?a\.?|(?-i:B\.?S\.?|M\.?S\.?|WO|MBO\+?|L3)|[bm]\.\s?e\b\.?|[bm]\.?\s?tech\.?|bba|mca|associate(?:'s|’s)?|"
              r"hbo\+?|"
              r"undergraduate|postgraduate|bse|baccalaureate|triennial(?=\s+degree)|bac\s*\+\s*\d|"
+             # rules 0.4.20: the Italian `Laurea triennale o magistrale`, `A three-year or master's degree`
+             r"three-year(?=\s+(?:degree|or|and|/))|"
              r"b\.?\s?eng\.?|m\.?\s?eng\.?|ph\.?\s?d\.?|doctorate|mba|diploma|licen[cs]e)")
 # Between two degrees: `,`, `, or`, `/`, `or`, `and/or`, and the Dutch `of`
 # (`Bachelor of Master in Informatica`), which cannot mean the English `of`
@@ -1288,6 +1290,15 @@ def repair_translation(item: str, english: str) -> str:
     # university) came out `vocational training` (rules 0.4.19, read on the rule_diff of part D)
     if english != item and re.search(r"\b(?:hbo|wo)-?\s*(?:of\s+wo-?\s*|en/of\s+wo-?\s*)?opleiding", item, re.I):
         english = re.sub(r"\bvocational\s+training\b", "HBO or WO degree", english, count=1, flags=re.I)
+    # rules 0.4.20, the user's review of batch 16: the Lithuanian `tarpfunkcinius` (cross-functional)
+    # came out `telephonic` ([57]); the French `Rigueur et sens de l'organisation` came back half
+    # translated ([86])
+    if english != item and re.search(r"tarpfunkcin", item, re.I):
+        english = re.sub(r"\btelephonic\b", "cross-functional", english, flags=re.I)
+    if re.search(r"\b(?:rigueur|sens\s+de\s+l['’]\s*organisation)\b", english, re.I):
+        english = re.sub(r"\brigueur\b", "rigour", english, flags=re.I)
+        english = re.sub(r"\bsense?\s+de\s+l['’]\s*organisation\b", "organisational skills", english, flags=re.I)
+        english = re.sub(r"\s+et\s+", " and ", english)
     return english
 
 
@@ -3948,8 +3959,272 @@ def _review_0419(s: str) -> str:
     return _PLAYER_AND_SOLO_RE.sub(r"\g<t>; work independently", s)
 
 
+# Rules 0.4.20, the user's review of batches 14-17 (2026-12-05 and 06), one rule per kind.
+# two editions of one product are the product (b14 [6] `Power BI Desktop and Power BI Service`)
+_EDITION_0420 = r"(?:Desktop|Service|Services|Online|Server|Cloud|Pro|Premium|Gateway|Mobile|Web|Embedded)"
+_EDITIONS_0420_RE = re.compile(
+    rf"(?<![\w-])(?P<n>(?-i:[A-Z])[\w.+#-]*(?:\s+(?-i:[A-Z])[\w.+#-]*)?)\s+(?P<a>{_EDITION_0420})"
+    rf"(?:\s*,\s*(?:and\s+)?|\s+(?:and|or|&)\s+|\s*/\s*)(?P=n)\s+(?P<b>{_EDITION_0420})(?![\w-])")
+# an open alternative of the same kind adds nothing (b15 [25] `or another regulated domain`,
+# b17 [60] `or other highly regulated and security-sensitive industries`), as `or other tools`
+# (`other` only: `or similar`, `or related field` are read by the rules of 0.4.3 and of degrees)
+_OR_ANOTHER_0420_RE = re.compile(
+    r"(?<=\w)\s*,?\s+or\s+(?:an?\s*other|any\s+other|other)\s+"
+    r"(?:(?:highly|strongly|heavily|similarly)\s+)?(?:[\w-]+\s*(?:,\s*|\s+and\s+|\s+or\s+|\s+)){0,4}?"
+    r"(?:domains?|industr(?:y|ies)|sectors?|fields?|areas?|environments?)\s*\.?$", re.I)
+# kinds of shift (b15 [27] `Willingness to work 12-hour day, day or night shifts`)
+_SHIFT_0420 = (r"(?:\d{1,2}-hours?(?:\s+(?:day|night))?|day|night|early|late|evening|weekend|morning|afternoon|"
+               r"rotating|split|double|alternating)")
+_SHIFTS_0420_RE = re.compile(
+    rf"^(?:(?:willing(?:ness)?|readiness|ready|availability|available|able|ability|open(?:ness)?)\s+to\s+"
+    rf"(?:work\s+)?(?:in\s+)?)?(?P<list>{_SHIFT_0420}(?:(?:\s*,\s*(?:and\s+|or\s+)?|\s+(?:or|and|and/or|&)\s+)"
+    rf"{_SHIFT_0420})*)\s+shifts?\b\s*\.?$", re.I)
+# a head repeated over the kinds in its bracket (b15 [28] `migrations (mail, endpoints, cloud)`:
+# the user's note, `migration è la testa da ripetere per ciascun elemento`)
+_KINDS_0420_RE = re.compile(r"\b(?P<head>migrations?|testing|tests)\s*\((?P<items>[^()]+)\)", re.I)
+# qualities in front of the kind of person asked for (b14 [38] `A proactive, detail-oriented problem solver who ...`)
+_PERSON_0420_RE = re.compile(
+    r"^(?:an?\s+)?(?P<adjs>(?:[a-z][\w-]*\s*,\s*)+)(?P<last>[a-z][\w-]*\s+(?:problem[- ]solver|team[- ]player|"
+    r"self-starter|communicator|learner|thinker|doer|go-getter))\b(?:\s+(?:who|that|with|able)\b.*)?\s*\.?$", re.I)
+# the requirement of a sentence about the candidate (b17 [0] `Utilizes generative AI responsibly, ...`)
+_THIRD_PERSON_0420_RE = re.compile(
+    r"^(?:utili[sz]es|uses|leverages|applies|employs|harnesses)\s+(?P<x>[^,;()]+?)"
+    r"(?:\s+(?P<adv>responsibly|effectively|efficiently|daily|regularly|confidently|safely|ethically))?"
+    r"\s*(?:,\s*(?P<y>[^()]+?))?\s*\.?$", re.I)
+_SLASH_PAIRS_0420 = {"and/or", "client/server", "read/write", "pass/fail", "input/output", "trial/error", "on/off",
+                     "plug/play", "push/pull", "his/her", "he/she", "buy/sell", "start/stop", "open/close"}
+_SLASH_TAIL_0420_RE = re.compile(
+    r"\b(?:(?P<pre>(?!(?:of|in|on|with|for|the|a|an|and|or|to|at|by|from|into)\b)[a-z][\w-]*)\s+)?"
+    r"(?P<a>[a-z][\w-]{2,})/(?P<b>[a-z][\w-]{2,})\s+(?P<t>processes|systems|tools|services|operations|solutions|"
+    r"platforms|applications|models|reports|reporting|procedures|workflows|flows)\b")
+
+
+def _review_0420(s: str) -> str:
+    """The user's review of batches 14-17, in the segment before it is split (rules 0.4.20)."""
+    s = _EDITIONS_0420_RE.sub(lambda m: f"{m.group('n')} ({m.group('a').lower()} and {m.group('b').lower()})", s)
+    s = _OR_ANOTHER_0420_RE.sub("", s)
+    # b15 [4] `5 years of experience or more`: a number, not an alternative
+    s = re.sub(r"\b(\d{1,2})\s*(years?|yrs?)\s+of\s+((?:[\w-]+\s+){0,2}?experience)\s+or\s+more\b", r"\1+ \2 of \3",
+               s, flags=re.I)
+    m = _SHIFTS_0420_RE.match(s.strip())
+    if m:
+        kinds = [k for k in re.split(r"\s*,\s*(?:and\s+|or\s+)?|\s+(?:or|and|and/or|&)\s+", m.group("list")) if k]
+        s = "; ".join(f"{k} shifts" for k in kinds)
+
+    def kinds_of(m: re.Match) -> str:
+        items = [i.strip() for i in re.split(r"\s*,\s*(?:and\s+|or\s+)?|\s+(?:or|and|and/or)\s+", m.group("items"))
+                 if i.strip()]
+        if len(items) < 2 or not all(re.fullmatch(r"[a-z0-9][\w-]*", i) for i in items):
+            return m.group(0)
+        sing = [i[:-1] if re.search(r"[^s]s$", i) and len(i) > 3 else i for i in items]
+        return ", ".join(f"{i} {m.group('head')}" for i in sing[:-1]) + f" or {sing[-1]} {m.group('head')}"
+    s = _KINDS_0420_RE.sub(kinds_of, s)
+    # b17 [12] `modern cloud-based infrastructure, for example, Kubernetes`: the named example
+    s = re.sub(r"\s*,\s*(?:for\s+example|for\s+instance)\s*,?\s+(?=(?-i:[A-Z]))", " such as ", s, flags=re.I)
+    # b16 [31] the French order: `administration ou ingénierie système` came out `administration or
+    # system engineering`; the system is administered too
+    # (and the setting after the two, `in Linux environments`, is the setting of both: in a bracket the list
+    # in front is split and the setting goes aside)
+    s = re.sub(r"(\b(?:administration|engineering|architecture|operations)\s+(?:or|and|and/or)\s+[\w\s-]+?)\s+"
+               r"((?:in|on|within)\s+(?:an?\s+|the\s+)?(?-i:[A-Z])[\w.+#-]*\s+environments?)\s*\.?$", r"\1 (\2)", s, flags=re.I)
+    # (only right after the preposition and in lower case: `system administration or system engineering` and
+    # `IT Operations or system administration` already name their own)
+    s = re.sub(r"\b(?P<p>in|of|with|on|for)\s+(?P<a>(?-i:administration|engineering|architecture|operations))\s+"
+               r"(?P<c>or|and|and/or)\s+(?P<m>systems?|network|database|server|infrastructure)\s+"
+               r"(?P<b>administration|engineering|architecture|operations)\b",
+               lambda m: m.group(0) if m.group("a").lower() == m.group("b").lower()
+               else f"{m.group('p')} {m.group('m')} {m.group('a')} {m.group('c')} {m.group('m')} {m.group('b')}", s, flags=re.I)
+    m = _PERSON_0420_RE.match(s.strip())
+    if m:
+        from . import normalise_req as _nr     # it imports this module
+        adjs = [a.strip() for a in m.group("adjs").split(",") if a.strip()]
+        # a level word says how good, it is no quality of its own (`Excellent, structured communicator`)
+        if not any(a.lower() in _nr.LEVEL_WORDS for a in adjs):
+            s = "; ".join(adjs + [m.group("last")])
+    # b14 [19] `LLM guardrails and prompt engineering best practices`: the practices of each (two nouns and
+    # no list in front: `engineering best practices` after two verbs, `reporting best practices` after one
+    # thing, `design, coding, ... and software development best practices` keep their reading)
+    m = re.match(r"^(?P<a>[^,;()]*\S)\s+(?:and|or|&)\s+(?P<b>[\w-]+(?:\s+[\w-]+)+?)\s+best\s+practices\s*\.?$", s.strip(), re.I)
+    if m and not re.match(r"\w+ing\b", m.group("b")) and not re.search(r"\b(?:and|or)$", m.group("b"), re.I):
+        s = f"{m.group('a')} and {m.group('b')} (best practices)"
+    # b14 [98] `AI agents and their life cycle (experimentation, ...)`: the life cycle of what came before
+    s = re.sub(r"\s+(?:and|as\s+well\s+as)\s+(?:their|its)\s+(life\s*-?\s*cycles?|lifecycles?)(?:\s*\((?P<p>[^()]*)\))?",
+               lambda m: f" ({m.group(1)}" + (f": {m.group('p')}" if m.group("p") else "") + ")", s, flags=re.I)
+    # b14 [3] `delivering projects focused on AI risk management`: what the projects are about
+    s = re.sub(r"\b(?P<v>(?:delivering|leading|running|managing|executing|working\s+on)\s+)?projects?\s+"
+               r"(?:focused|centred|centered|focusing)\s+on\s+(?P<x>[^,;()]+?)\s*\.?$",
+               lambda m: f"in {m.group('x')} ({((m.group('v') or '') + 'projects').strip()})", s, flags=re.I)
+    # b14 [91] the right to work somewhere is being eligible to work there; where one lives goes
+    s = re.sub(r"^(?:currently\s+)?(?:based|located|living|residing|resident)\s+in\s+[^,;]+?\s+(?:with|and\s+(?:have|hold|has)"
+               r"|having)\s+(?:the\s+|a\s+)?(?:legal\s+|full\s+|valid\s+)?(?:right|authori[sz]ation|eligibility)\s+to\s+work\s+"
+               r"in\s+", "Eligible to work in ", s, flags=re.I)
+    s = re.sub(r"^(?:(?:the|a|have\s+the|has\s+the)\s+)?(?:legal\s+|full\s+)?right\s+to\s+work\s+in\s+", "Eligible to work in ", s,
+               flags=re.I)
+    s = re.sub(r"^(?:legally\s+)?(?:eligible|authori[sz]ed|entitled|permitted)\s+to\s+work\s+in\s+", "Eligible to work in ", s,
+               flags=re.I)
+    # b14 [2] the translator glued a word to the language (`professionEnglish`)
+    s = re.sub(rf"(?<=[a-z])(?={_LANGS_0412}\b)", " ", s)
+    # b16 [96] `Fluent in English with exceptional verbal and written communication skills`: two asks
+    s = re.sub(rf"^(?P<a>(?:[\w-]+\s+){{0,3}}?(?:in\s+)?{_LANGS_0412}(?:\s+(?:language|skills))?)\s+with\s+"
+               r"(?P<b>(?:(?:excellent|exceptional|strong|good|great|outstanding|very\s+good)\s+)?"
+               r"(?:(?:verbal|written|oral|spoken)\s*(?:and|&|,)?\s*)*communication\s+skills?)\b", r"\g<a>; \g<b>", s,
+               flags=re.I)
+    m = _THIRD_PERSON_0420_RE.match(s.strip())
+    if m:
+        rest = ", ".join(p for p in (m.group("adv"), m.group("y")) if p)
+        s = f"Experience with {m.group('x')}" + (f" ({rest})" if rest else "")
+    # b17 [7] `requirements management and prioritization of ...`: one object, two activities
+    # (not `data`: `data analysis and reporting skills` is data analysis and reporting, the explorer's merges)
+    s = re.sub(r"\b(?P<n>requirements?|stakeholder|risk|change|release|backlog|portfolio|vendor|incident)\s+"
+               r"(?P<a>management|engineering|analysis|gathering|elicitation)\s+and\s+(?P<b>prioriti[sz]ation|elicitation|"
+               r"documentation|validation|tracking|planning|governance|reporting)\b(?P<r>\s+(?:of|across|for|in|within)\s+[^,;()]+)?",
+               lambda m: f"{m.group('n')} {m.group('a')}; {m.group('n')} {m.group('b')}"
+               + (f" ({m.group('r').strip()})" if m.group("r") else ""), s, flags=re.I)
+    # b17 [15] `Data Engineering: ETL/ELT, Big Data frameworks (Spark, ...)`: a heading over names
+    m = re.match(r"^(?P<h>(?-i:[A-Z])[\w&/ -]{2,40}?)\s*:\s+(?P<l>.+)$", s.strip())
+    # (not a heading that says optional, `Nice to have: X, Y`, nor one that says where or when, nor one that
+    # asks through a frame: `Basic understanding of key protocols: BACnet, ...` gives its level to each)
+    if m and not re.search(r"\b(?:you|we|they)\b", m.group("l"), re.I) \
+            and not re.search(r"\b(?:nice|bonus|plus|prefer\w*|desir\w*|optional|ideal\w*|advantage\w*|asset|"
+                              r"location|based|salary|start\w*|hours|contract|benefits?|of|in|with|on|for|"
+                              r"knowledge|experience|expertise|mastery|mastering|proficien\w*|skills?|understanding|"
+                              r"familiar\w*|command|basic|good|strong|excellent|solid|deep)\b", m.group("h"), re.I):
+        items = [i for i in re.split(r"\s*,\s*", PAREN_RE.sub("", m.group("l"))) if i.strip()]
+        if len(items) >= 2 and all(re.search(r"(?-i:[A-Z])", i) for i in items):
+            s = m.group("l")
+    # b17 [18] `... and ability to collaborate with Product Managers and Designers`: teamwork, who with aside
+    s = re.sub(r"(?:^|(?<=\S)\s+and\s+)(?:the\s+|an?\s+)?(?:(?:proven|demonstrated|strong)\s+)?abilit(?:y|ies)\s+to\s+"
+               r"collaborat(?:e|ing)\s+(?:(?:closely|effectively|well)\s+)?with\s+(?P<w>(?-i:[A-Z])[^;]+?)\s*\.?$",
+               lambda m: ("; " if m.start() else "") + f"teamwork (with {m.group('w')})", s, flags=re.I)
+    # b17 [69] `program or project scheduling`: one practice written two ways
+    s = re.sub(r"\bprogram(?:me)?s?\s+(?:or|/)\s+(projects?)\b", r"\1", s, flags=re.I)
+    s = re.sub(r"\b(projects?)\s+(?:or|/)\s+program(?:me)?s?\b", r"\1", s, flags=re.I)
+    # b17 [82] `Higher education with minimum 5 years in X`: the degree, and the years in X
+    s = re.sub(r"^(?P<a>(?:(?:a|an)\s+)?(?:higher|university|academic|tertiary)\s+(?:education|degree)|(?:a\s+)?(?:university\s+)?"
+               r"degree)\s+with\s+(?=(?:at\s+least\s+|(?:a\s+)?minimum\s+(?:of\s+)?)?\d{1,2}\s*\+?\s*years?\b)",
+               r"\g<a>; ", s, flags=re.I)
+    # b17 [94] `network security principles and technologies`: the field, its parts aside
+    # (closing the item, lower case: `Test Automation Concepts and Tools like Selenium` names examples next)
+    s = re.sub(r"\b(?P<x>(?:[\w-]+\s+){0,2}[\w-]+)\s+(?P<y>(?-i:(?:principles|concepts|fundamentals)\s+and\s+(?:technologies|"
+               r"tools|practices|techniques|methods|frameworks|solutions)))\s*\.?$", r"\g<x> (\g<y>)", s, flags=re.I)
+    # b17 [97] `Collaborative mindset with a passion for solving problems`: two asks
+    s = re.sub(r"^(?P<a>(?:[\w-]+\s+){0,3}?(?:mindset|attitude|personality|spirit|approach|team\s+player))\s+with\s+(?:an?\s+)?"
+               r"(?:(?:strong|real|genuine|true|deep)\s+)?(?P<b>(?:passion|love|enthusiasm|appetite|drive|eagerness)\s+for\s+.+)$",
+               r"\g<a>; \g<b>", s, flags=re.I)
+    # b16 [32] `Java 8 or higher`: the version says which, `or higher` is no second ask
+    # (not inside a bracket: `Java (Java 8 or higher)` is read already)
+    s = re.sub(r"\b(?P<n>(?-i:[A-Z])[\w.+#-]*)\s+(?P<v>v?\d+(?:\.\d+)*(?:\.x)?)\s+or\s+(?P<w>higher|above|later|newer|greater)\b",
+               lambda m: m.group(0) if s[:m.start()].count("(") > s[:m.start()].count(")")
+               else f"{m.group('n')} ({m.group('v')} or {m.group('w')})", s)
+    # b16 [32] `the development of Java-based applications`: Java, what is developed aside
+    s = re.sub(r"\b(?:the\s+)?development\s+of\s+(?P<n>(?-i:[A-Z])[\w.+#]*)-based\s+(?P<o>applications|systems|solutions|software|"
+               r"services|tools)\b", r"\g<n> (development of \g<o>)", s)
+    # b16 [1] `Graduates of an undergraduate or master's degree`: the degrees
+    s = re.sub(r"^(?:recent\s+|fresh\s+|new\s+)?graduates?\s+(?:of|with)\s+(?:an?\s+)?(?=(?:undergraduate|bachelor|master|phd|"
+               r"doctoral|university)\b)", "", s, flags=re.I)
+    # b15 [44] `Successful completion of studies (X, Y, Z) or comparable qualification with ...`
+    m = re.match(r"^(?:(?:a\s+)?successful(?:ly)?\s+)?(?:completed?|completion\s+of)\s+(?:(?:a|your|the)\s+)?"
+                 r"(?:university\s+|academic\s+|higher\s+)?stud(?:ies|y)\s*\((?P<f>[^()]+)\)\s*(?:,?\s*or\s+(?P<alt>.+))?$",
+                 s.strip(), re.I)
+    if m:
+        alt = m.group("alt") or ""
+        bare = re.fullmatch(r"(?:an?\s+)?(?:comparable|equivalent|similar)\s+(?:qualifications?|degrees?|training|education)\.?",
+                            alt.strip(), re.I)
+        s = f"Degree in {m.group('f')}" + (f"; {alt}" if alt and not bare else "")
+    # b15 [66] the German `Fachinformatiker`, translated `training as a specialist computer scientist`
+    s = re.sub(r"^(?:(?:successfully\s+)?completed\s+)?(?:vocational\s+)?training\s+as\s+(?:an?\s+)?(?:IT\s+)?specialist\s+"
+               r"(?:computer\s+scientist|in\s+(?:computer\s+science|IT|information\s+technology))\b", "Degree in computer science",
+               s, flags=re.I)
+    if _DEG_ANY_RE.search(s):
+        # b14 [40] `in a relevant field of study (e.g. computer science, engineering, ...)`: the fields
+        s = re.sub(r"\b(?:an?\s+)?(?:relevant|related|appropriate|technical|scientific|similar|corresponding)\s+"
+                   r"(?:field|area|discipline|subject)s?(?:\s+of\s+stud(?:y|ies))?\s*\(\s*(?:e\.\s?g\.?|such\s+as|for\s+example|"
+                   r"i\.\s?e\.?|like)\s*,?\s*(?P<f>[^()]+?)\s*(?:,\s*)?(?:\.\.\.|…|etc\.?)?\s*\)",
+                   lambda m: m.group("f").strip(" ,"), s, flags=re.I)
+        # b14 [40], b15 [66] `or a comparable qualification` names nothing beside the degree
+        s = re.sub(r"\s*,?\s+or\s+(?:an?\s+)?(?:comparable|equivalent|similar)\s+(?:qualifications?|degrees?|education)\s*\.?$",
+                   "", s, flags=re.I)
+        # b15 [43] `Degree in Law or legal disciplines, or in engineering or ...`: one list of fields
+        s = re.sub(r",\s*(?:or|and)\s+in\s+(?=\w)", ", ", s, flags=re.I)
+    # b15 [73] `for the entire duration of the internship`: when, not what
+    s = re.sub(r"\s+(for\s+the\s+(?:entire|whole|full)\s+(?:duration|length|period)\s+of\s+(?:the\s+|your\s+)?"
+               r"(?:internship|traineeship|contract|program(?:me)?|placement|assignment))\s*\.?$", r" (\1)", s, flags=re.I)
+    # b15 [74], b14 [89] `Strong proficiency in C, with experience writing firmware ...`: what comes after
+    # `, with experience` is the context of the ask before it (the user's notes: `C`, `NET 8`)
+    # (one thing after it: a list there is split as before, a bracket cannot hold it)
+    s = re.sub(r"^(?P<a>[^,;()]+?)\s*,\s*with\s+(?P<b>(?:(?:some|solid|good|working|hands-on|practical|proven|basic|"
+               r"additional)\s+)*(?:experience|knowledge|familiarity|exposure|understanding)\b[^,;()]*?)\s*\.?$",
+               r"\g<a> (with \g<b>)", s, flags=re.I)
+    # b15 [82] `Judgment about when to use AI and when to override it`: AI
+    s = re.sub(r"^(?:(?:good|sound|strong)\s+)?judge?ment\s+(?:about|on|of|regarding)\s+when\s+to\s+(?:use|apply|rely\s+on|"
+               r"trust)\s+(?P<x>[^,;]+?)(?:\s+and\s+when\s+.+)?\s*\.?$", r"\g<x> (judgment on when to use it)", s, flags=re.I)
+    # b15 [2] `You are communicative and customer-friendly`: the address goes before the traits are read
+    # (only before traits in a row: `You are looking for an internship ...` names nothing, rules 0.4.19)
+    s = re.sub(r"^(?:you\s+are|you['’]re)\s+(?=[a-z][\w-]*\s*(?:,|\band\b)\s*[a-z][\w-]*\s*\.?$)", "", s, flags=re.I)
+    # b14 [80] `you are characterized by energy, reliability and ...`: what characterises is the ask, and
+    # there the energy is a trait (the note: `energetic`), not the field
+    m = re.match(r"^(?:(?:you\s+are|you['’]re|are)\s+)?characteri[sz]ed\s+by\s+(?P<l>.+)$", s.strip(), re.I)
+    if m:
+        s = re.sub(r"\benergy\b", "energetic", m.group("l"), flags=re.I)
+    # b16 [17] `Good technical understanding and interest`: the interest in the same thing adds nothing
+    s = re.sub(r"\s+and\s+interest\s*\.?$", "", s, flags=re.I)
+    # b14 [60] `Strong facilitation and negotiation skills, including ...`: one per skill (as rules 0.4.14
+    # did when the second skill had two words)
+    # (only alone or before `, including`: `... skills across technical and non-technical stakeholders` is
+    # read by the rules of 0.4.14, the context on both)
+    s = re.sub(rf"^((?:{_PRAISE_0414}\s+)?)({_SOFT_ONE_WORD})\s+and\s+({_SOFT_ONE_WORD})\s+(skills|abilities|capabilities)"
+               rf"(?=\s*\.?$|\s*,\s*including\b)", r"\1\2 \4; \1\3 \4", s, flags=re.I)
+    # b14 [82] `Preferred domain experience in capital markets`: the marker in front says optional (one ask
+    # only: `Desirable to have courses or certifications` keeps its marker on each)
+    s = re.sub(r"^preferred\s+(?P<x>(?-i:[a-z])[^:,;]+?)\s*\.?$",
+               lambda m: m.group(0) if re.search(r"\s(?:or|and)\s", m.group("x")) else f"{m.group('x')} (preferred)", s,
+               flags=re.I)
+    # b17 [89] `building dashboards and visualizations using Power BI, Tableau, or similar tools`: the
+    # names are the asks, what is done with them aside (the note: `Power BI / Tableau`)
+    # (only when what is done names two things, `dashboards and visualizations`: one object, as in
+    # `building APIs with Flask, Django or FastAPI`, is read right by the rules of 0.4.14)
+    m = re.match(r"^(?P<pre>(?:[\w-]+\s+){0,3}?(?:experience|knowledge|proficiency|expertise|skills?)\s+(?:in\s+)?)"
+                 r"(?P<act>(?-i:[a-z])[a-z\s-]*?\s(?:and|or)\s[a-z\s-]*?)\s+(?:using|with)\s+(?P<names>(?-i:[A-Z])[^;()]*?)"
+                 r"(?:\s*,?\s+(?:or|and)\s+(?:other\s+)?similar(?:\s+[a-z]+)?)?\s*\.?$", s.strip(), re.I)
+    if m and re.match(r"\w+ing\b", m.group("act")):
+        names = [n for n in re.split(r"\s*,\s*(?:or\s+|and\s+)?|\s+(?:or|and)\s+", m.group("names")) if n]
+        if len(names) >= 2 and all(re.match(r"(?-i:[A-Z])", n) and len(n.split()) <= 3 for n in names):
+            act = m.group("act").strip()
+            s = f"{m.group('pre').strip()} with " + ", ".join(f"{n} ({act})" for n in names)
+    # b17 [65] `clean, maintainable code`: clean code, the second quality aside
+    # (not after `write`: `write clean, maintainable code` is programming, rules 0.4.12)
+    s = re.sub(r"(?<!write\s)(?<!writing\s)\bclean\s*,\s*(?:and\s+)?(maintainable|readable|testable|scalable|efficient|"
+               r"well-structured|well-documented|reusable|robust)\s+code\b", r"clean code (\1)", s, flags=re.I)
+    # b14 [31]-like: working alone or together is two asks (`Ability to work independently or collaboratively`)
+    s = re.sub(r"\b(work(?:ing)?)\s+(?:both\s+)?(independently|autonomously)\s+(?:and|or|as\s+well\s+as)\s+collaboratively\b",
+               r"\1 \2; teamwork", s, flags=re.I)
+    # b17 [57] the Turkish `güçlü` came out `powerful`, and an opening `Having`
+    s = re.sub(r"^having\s+(?=\S)", "", s, flags=re.I)
+    s = re.sub(r"\bpowerful\s+(?=(?:problem|analytical|communication|leadership|technical|interpersonal|skills?)\b)", "strong ",
+               s, flags=re.I)
+    s = re.sub(r"\banalytical\s+thoughts?\b", "analytical thinking", s, flags=re.I)
+    # b15 [65] `, particularly designing, building ...`: the parts of what was asked, as `including` (only
+    # before activities: `, particularly Excel`, `, especially in wiring work` keep their reading)
+    s = re.sub(r"\s*,\s*(?:particularly|especially|notably|in\s+particular)\s+(?=[a-z]+ing\s*,)", ", including ", s,
+               flags=re.I)
+    return s
+
+
+def _slash_tail_0420(s: str) -> str:
+    """b15 [92] `freight settlement/payment processes`: two processes of freight (rules 0.4.20). After
+    `_or_other_0417`: `and related AWS governance/monitoring tools` is filler, not two asks."""
+    def one(m: re.Match) -> str:
+        if f"{m.group('a')}/{m.group('b')}".lower() in _SLASH_PAIRS_0420 \
+                or re.search(r"\b(?:other|related|similar|comparable)\s+(?:[\w-]+\s+){0,3}$", s[:m.start()], re.I):
+            return m.group(0)
+        pre = f"{m.group('pre')} " if m.group("pre") else ""
+        return f"{pre}{m.group('a')} {m.group('t')} and {pre}{m.group('b')} {m.group('t')}"
+    return _SLASH_TAIL_0420_RE.sub(one, s)
+
+
 def _atomise(segment: str) -> list[str]:
     if config.SPLIT_REPAIRS:
+        segment = _review_0420(segment)
         segment = _YEARS_OR_MORE_RE.sub(r"\1+ \2", segment)
         # the translator writes `Master ' s degree` (batch 4: 13 items not read)
         segment = re.sub(r"(\w)\s+['’]\s*s\b", r"\1's", segment)
@@ -3962,6 +4237,7 @@ def _atomise(segment: str) -> list[str]:
         segment = _CEFR_BRACKET_RE.sub(lambda m: f"{m.group(1)} {m.group('lv').upper()}", segment)
         segment = _or_other_0417(segment)
         segment = _review_0419(segment)
+        segment = _slash_tail_0420(segment)
         if _DEG_ANY_RE.search(segment):
             segment = _DEGREE_SLASH_FIELDS_RE.sub(lambda m: m.group(0).replace("/", " or "), segment)
         whole = _review_045_split(segment)

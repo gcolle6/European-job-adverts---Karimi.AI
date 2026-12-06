@@ -76,6 +76,9 @@ MT_FIXES = [
     (r"\bconvincing\s+power\b", "persuasiveness"),
     # D24 the French `sens du détail`, left untranslated
     (r"\bsens\s+du\s+d[ée]tails?\b", "attention to detail"),
+    # rules 0.4.20, the user's review of batch 16 [90]: the Dutch `Uitgesproken trackrecord` (a clear
+    # track record) came out `Spoken track record`, and `Spoken` took the key from three asks
+    (r"^spoken\s+track\s+record\b", "proven track record"),
 ]
 _MT_FIXES = [(re.compile(p, re.I), r) for p, r in MT_FIXES]
 
@@ -317,7 +320,7 @@ DEGREES = [
     (r"bachelor(?:['’`´]s|s['’`´]?)?|b\.?\s?sc\.?|b\.?\s?a\.?|(?-i:B\.?S\.?)|b\.\s?e\b\.?|b[.-]?\s?tech\.?|bba|b\.?\s?eng\.?|"
      r"undergraduate|licen[cs]e|laurea triennale|hbo\+?|(?-i:L3)|bse|baccalaureate|triennial(?=\s+degree)|"
      # rules 0.4.6: the translator's Italian `Laurea triennale`
-     r"three-year(?=\s+degree)|"
+     r"three-year(?=\s+(?:degree|or|and|/))|"
      # rules 0.4.4: the translator's Dutch `HBO`, `higher professional education`
      r"higher\s+professional\s+education", "bachelor"),
     # `Master 2`, the French second year of the master (rules 0.4.3)
@@ -639,7 +642,32 @@ LEVEL_WORDS = {
     # rules 0.4.9, batch 7
     "mid-level": "good", "entry-level": "basic", "senior-level": "strong", "likely": "", "active": "good", "discrete": "basic", "production-level": "strong",
     "production-grade": "strong", "native-level": "expert", "consolidated": "", "well-founded": "good", "expert-level": "expert", "advanced-level": "strong",
+    # rules 0.4.20, the user's review of batches 14-17: `Extremely strong software engineering skills`
+    # (b15 [35], the note: `extremely strong` as further information), the Turkish `güçlü` (powerful)
+    "extremely": "strong", "exceptionally": "expert", "incredibly": "strong", "powerful": "strong",
 }
+# `working` is a level only in front of what is known (`working knowledge`); before a preposition or
+# an adverb it is the work itself (b14 [18] `working under tight deadlines`, b16 [59] `Working
+# according to established processes`: the verb went as a level `good`, rules 0.4.20)
+# (not before `with`, `in`, `across`: `working with Python`, `working across IT` lose the verb to the rules
+# of the prepositions, which read them right)
+_WORKING_VERB_RE = re.compile(r"(?:according|under|towards?|closely|independently|collaboratively|autonomously|"
+                              r"remotely|together|alongside)$", re.I)
+
+
+def _lead_level(words: list[str], k: int) -> bool:
+    """The k-th word of a run in front is a level word (rules 0.4.20: not `working` before a preposition,
+    not `professional` before what it names, `Professional Card`)."""
+    w = words[k].lower()
+    if w not in LEVEL_WORDS:
+        return False
+    nxt = words[k + 1] if k + 1 < len(words) else ""
+    if w == "working" and _WORKING_VERB_RE.match(nxt):
+        return False
+    if w == "professional" and re.match(r"(?:card|licen[cs]es?|registration|title|accreditation|"
+                                        r"membership|body|association|indemnity)$", nxt, re.I):
+        return False
+    return True
 _LEVEL_RANK = {"": 0, "basic": 1, "good": 2, "strong": 3, "advanced": 3, "expert": 4}
 _HEAD_RE2 = re.compile(
     r"^(?P<pre>(?:[\w'’-]+\s+){0,4}?)(?P<head>track record|know-how|"
@@ -825,6 +853,8 @@ _GENERIC_FIRST = {
     "development", "engineering", "architecture", "automation", "integration", "domain", "industry", "legal",
     # rules 0.4.19 (D32 of the explorer's review): a bullet `Trust services` read `Trust` as a name
     "trust",
+    # rules 0.4.20 (b17 [65]): a bullet `Clean code` read `Clean` as a name, `code` went aside
+    "clean",
 }
 # D32: a first word that is a verb in -ing or a kind in -driven/-based opens a phrase, it is not a
 # name (`Leading engineering teams`, `Test-driven development` lost all but the first word); the
@@ -868,6 +898,8 @@ _WEAK_OBJECT = {"technical", "work", "working", "business", "professional", "pra
                 # rules 0.4.7, batch 5
                 "implementation", "production", "academic", "commercial", "industrial", "project",
                 "projects", "development",
+                # rules 0.4.20, b14 [82] `domain experience in capital markets`
+                "domain",
                 # rules 0.4.15: `architectural experience with the Microsoft Data Stack`
                 "architectural", "consulting", "delivery"}
 # names that are categories: the word in front of them is part of what is asked
@@ -1029,7 +1061,9 @@ _GERUND_FRAME_RE = re.compile(r"^(?P<y>(?:(?:confidence|comfort)\s+)?(?:using|le
                               r"(?P<x>.+?)(?:\s+(?P<z>as\s+.+))?$", re.I)
 _SHOW_RE = re.compile(r"^(?:exhibit|demonstrate|show|possess)\s+(?=\S)", re.I)
 _EVALUATIVE_ADJ_RE = re.compile(
-    r"^(?:scalable|highly\s+available|available|robust|modern|popular|reliable|secure|large-scale|cutting-edge|"
+    # `clean` since rules 0.4.20 (b15 [0] `clean software design`), not in the names of practices
+    r"^(?:clean(?!\s+(?:code|architecture|coding|room|driving|criminal|record|sheet)\b)|"
+    r"scalable|highly\s+available|available|robust|modern|popular|reliable|secure|large-scale|cutting-edge|"
     r"stable|mission-critical|horizontally\s+scalable|maintainable|performant|high-quality|well-tested|"
     r"state-of-the-art|latest|current|common|well-known|clear|accurate|actionable|prioriti[sz]ed|other|"
     r"(?-i:responsible)(?=\s+AI\s+[a-z])|impactful)\s*,?\s+"
@@ -1107,8 +1141,10 @@ def _review_045(core: str) -> tuple[str, str]:
     # an attitude in front goes when what follows stands alone and is not one generic
     # word (the user, 2026-11-23): `keen eye for spotting patterns` is spotting patterns,
     # `Passion for development` stays
+    # (rules 0.4.20, b15 [0]: `feel for clean software design`, the German `Gespür für`, is software design)
     m = re.match(r"^(?:an?\s+)?(?:(?:keen|good|great|sharp|real|genuine|deep|strong)\s+)?"
-                 r"(?:eye|passion|appetite|enthusiasm|love|appreciation|flair)\s+(?:for|towards?|of)\s+(?=\S)|"
+                 r"(?:eye|passion|appetite|enthusiasm|love|appreciation|flair|feel|feeling|instinct|nose|knack)\s+"
+                 r"(?:for|towards?|of)\s+(?=\S)|"
                  r"^passionate\s+about\s+(?=\S)", c, re.I)
     if m and (len(c[m.end():].split()) >= 2 or _name_runs(c[m.end():])
               or soft_group(c[m.end():]) != c[m.end():]) \
@@ -1151,7 +1187,9 @@ def _review_045(core: str) -> tuple[str, str]:
     if m:
         c, moved = m.group("x"), moved + [m.group("y").strip()]
     # [15] `conducting research projects using both qualitative and quantitative methodologies`
-    c = re.sub(r"^conducting\s+(?=\S)", "", c, flags=re.I)
+    # (not before transformations: `Conducting large-scale transformations`, the German `Leitung`, keeps
+    # its verb, the user's note on b17 [26], rules 0.4.20)
+    c = re.sub(r"^conducting\s+(?!(?:[\w-]+\s+)?transformations?\b)(?=\S)", "", c, flags=re.I)
     # (`with` too since rules 0.4.14: `analysis of big data sets with quantitative, qualitative
     # or mixed methodologies`)
     m = re.match(r"^(?P<x>.+?)\s+(?P<y>(?:using|with)\s+(?:both\s+)?[\w\s,/-]+?(?:methodologies|methods|approaches|"
@@ -1190,8 +1228,10 @@ def _review_045(core: str) -> tuple[str, str]:
                r"(?:of|at|from|by)\s+(?=[A-Z])", "", c)
     # [28] `communication across non-technical stakeholders` is communication, who with aside;
     # rules 0.4.18 (the explorer's review): also `Explain technical concepts to non-technical audiences`
+    # (rules 0.4.20, b15 [23]: `... technical concepts in a clear and compelling way to non-technical audiences`)
     m = re.match(r"^(?:communicat\w*|explain\w*)(?:\s+(?:complex\s+)?(?:technical\s+)?(?:concepts?|topics?|ideas?|"
-                 r"findings?|information|solutions?))?(?:\s+clearly)?\s+(?:across|with|to)\s+(?:both\s+)?"
+                 r"findings?|information|solutions?))?(?:\s+clearly|\s+in\s+an?\s+(?:[\w-]+\s+(?:and\s+)?){1,3}"
+                 r"(?:way|manner|fashion))?\s+(?:across|with|to)\s+(?:both\s+)?"
                  r"(?:technical\s+and\s+)?(?P<y>non-technical\s+(?:stakeholders|audiences|teams|users|people))$", c, re.I)
     if m:
         c, moved = "communication", moved + [m.group("y")]
@@ -1300,6 +1340,107 @@ def _review_045(core: str) -> tuple[str, str]:
     if m:
         c, moved = c[m.end():], moved + [m.group().strip()]
     return _tidy(c, " ,.;:"), " ".join(moved)
+
+
+# Rules 0.4.20, the user's review of batches 14-17 (2026-12-05 and 06), on the core before the frames
+# of 0.4.5 are read. Each rule moves what it takes off to `extra`.
+_CORE_TAILS_0420 = [
+    # b14 [18] `working under tight deadlines while maintaining quality`: while what, aside
+    re.compile(r"^(?P<x>.+?)\s+(?P<y>while\s+(?:maintaining|keeping|ensuring|delivering|meeting|managing|balancing)\b.*)$",
+               re.I),
+    # b15 [47] `deploying models for low-latency, high-throughput inference`: for what, aside
+    re.compile(r"^(?P<x>\w+ing\s+(?:[\w-]+\s+){0,2}?(?:models?|systems?|solutions?|applications?|services?|pipelines?|"
+               r"software|tools?|products?|apis?|infrastructure))\s+(?P<y>for\s+(?:(?:low|high)[\w-]*|real-time|large-scale|"
+               r"production|scal\w+|efficient|fast|reliable|secure)\b.*)$", re.I),
+    # b16 [23] `making algorithms work under messy, real-world capture conditions`
+    re.compile(r"^(?P<x>.+?)\s+(?P<y>under\s+(?:[\w-]+,?\s+){0,4}?conditions?)$", re.I),
+    # b17 [28] `managing a team through at least one full performance cycle`
+    re.compile(r"^(?P<x>\S+\s+\S.*?)\s+(?P<y>through\s+(?:at\s+least\s+)?(?:one|two|three|\d+|several|multiple)\b.*)$", re.I),
+    # b17 [97]-like: `passion for solving problems as part of a team`: where, aside
+    re.compile(r"^(?P<x>\S+\s+\S.*?)\s+(?P<y>as\s+(?:part|a\s+member)\s+of\s+an?\s+(?:[\w-]+\s+)?team)$", re.I),
+    # b17 [82] `commercial development in the energy sector`: the sector, aside (not alone: `Experience
+    # in the banking industry` is the industry; and only after a practice: `Engineer level in the
+    # nuclear industry` asks for the industry)
+    re.compile(r"^(?P<x>(?:[\w-]+\s+){0,3}(?:development|management|sales|marketing|engineering|consulting|operations|"
+               r"design|analysis|procurement|finance|accounting|support|maintenance))\s+(?P<y>(?:in|within)\s+(?:the\s+)?"
+               r"[\w-]+(?:\s+[\w-]+)?\s+(?:sector|industry))$", re.I),
+]
+
+
+def _review_0420_core(core: str) -> tuple[str, str]:
+    """The core with what the review of batches 14-17 found around it taken off, and what was taken off."""
+    moved: list[str] = []
+    c = core
+    # b15 [9] `Clear Microsoft-minded`: the name (a name only: `Craft-minded`, `Metrics-minded` are traits)
+    m = re.match(r"^(?P<p>(?:[\w-]+\s+){0,2}?)(?P<n>(?-i:[A-Z])[\w.+#]*)-minded$", c)
+    if m and (m.group("n") in _VENDORS or _strong_name(m.group("n")) or _TECH_FIRST_RE.match(m.group("n"))):
+        c, moved = m.group("n"), moved + [f"{m.group('p')}minded".strip()]
+    # b16 [57] `to coordinate cross-functional processes`: the `to` of `ability to X and to Y`
+    c = re.sub(r"^to\s+(?=[a-z]+\s+\S)", "", c)
+    # b14 [65] `any 2 modern testing frameworks`: how many, aside
+    m = re.match(r"^any\s+(?:\d+|one|two|three|four|five)\s+(?=\S)", c, re.I)
+    if m and len(c[m.end():].split()) >= 1:
+        c, moved = c[m.end():], moved + [m.group().strip()]
+    for rx in _CORE_TAILS_0420:
+        m = rx.match(c)
+        # (not after `work`: what is left would name nothing, `work effectively`)
+        if m and not _name_runs(m.group("y")) \
+                and not re.fullmatch(r"(?:work|working|collaborat\w*)(?:\s+(?:well|effectively|closely))?", m.group("x"), re.I):
+            c, moved = m.group("x"), moved + [m.group("y")]
+    # b16 [26] `produce clear and decision-oriented reporting`: the reporting, how aside (qualities only:
+    # `technical documentation`, `test reports` are what is produced)
+    m = re.match(r"^(?:produc\w*|deliver\w*|provid\w*|creat\w*|prepar\w*)\s+(?P<a>(?:(?:clear|concise|accurate|timely|"
+                 r"structured|actionable|high-quality|regular|meaningful|insightful|[\w-]+-oriented|[\w-]+-driven)\s*"
+                 r"(?:,|\band\b)?\s*)+)\s+(?P<x>reporting)$", c, re.I)
+    if m:
+        c, moved = m.group("x"), moved + [m.group("a").strip(" ,")]
+    # b14 [19] `implementing prompt engineering`: the practice is the ask
+    m = re.match(r"^(?:implementing|applying|practi[sc]ing)\s+(?P<x>(?:[\w-]+\s+){0,2}(?:engineering|management))$", c, re.I)
+    if m:
+        c = m.group("x")
+    # b15 [6], b17 [47] `adaptability to evolving tools`, `adapt to a wide variety of people`: adaptability
+    m = re.match(r"^(?:(?:the\s+)?ability\s+to\s+)?adapt(?:ing|ability|able)?\s+(?:(?:quickly|easily|well|rapidly)\s+)?to\s+"
+                 r"(?P<y>\S.*)$", c, re.I)
+    if m and not _name_runs(m.group("y")):
+        c, moved = "adaptability", moved + [m.group("y")]
+    return c, " ".join(moved)
+
+
+# What names nothing without its frame (rules 0.4.20, the user's notes on batches 14-17: `admin
+# skills`, `documentation skills`, `technical understanding`, `understanding of the process`,
+# `Understanding of users`, `... of industry`): the frame stays in the key
+_GENERIC_ONE_0420 = {"process", "processes", "user", "users", "industry", "industries", "business", "market", "markets",
+                     "customer", "customers", "client", "clients", "product", "products", "domain", "sector", "company",
+                     "organisation", "organization", "admin", "documentation", "context", "environment", "system"}
+# the qualities that name a kind of skill (`technical skills`), not every word in -al (`national`,
+# `classical`, `disposal` are debris of a split, left as they were)
+_SKILL_ADJ_0420 = {"technical", "commercial", "digital", "financial", "mathematical", "statistical", "organisational",
+                   "organizational", "relational", "editorial", "verbal", "oral", "numerical", "logical",
+                   "methodological", "functional", "operational", "economic", "legal", "scientific", "entrepreneurial",
+                   "managerial", "linguistic", "social", "intercultural", "cultural", "cross-cultural", "conceptual",
+                   "strategic", "computational", "clinical", "pedagogical", "didactic", "diplomatic", "graphical",
+                   "artistic", "academic", "practical", "theoretical", "mechanical", "electrical", "electronic",
+                   "analytic", "quantitative", "qualitative", "creative", "rhetorical", "musical", "interpersonal"}
+_KEEP_FRAME_HEADS_0420 = {"skills", "skill", "understanding", "knowledge", "know-how", "awareness", "grasp",
+                          "competence", "competences", "competencies", "competency"}
+
+
+def _frame_kept_0420(out: dict, text: str) -> None:
+    core, head = out["core"], (out.get("head") or "").lower()
+    # (a capital only first: `Technical understanding` as a bullet)
+    if head not in _KEEP_FRAME_HEADS_0420 or not re.fullmatch(r"[A-Za-z][a-z-]+", core) or soft_hit(core):
+        return
+    low = core.lower()
+    adjective = low in _SKILL_ADJ_0420
+    if not adjective and low not in _GENERIC_ONE_0420:
+        return
+    word = "skills" if head in ("skill", "skills") else head
+    if adjective or word == "skills" or re.search(rf"\b{re.escape(core)}\s+{re.escape(head)}\b", text, re.I):
+        # the order as written: `system understanding`, `Good process understanding`
+        out["core"] = f"{core} {word}"
+    else:
+        the = "the " if re.search(rf"\b{re.escape(head)}\s+of\s+the\s+{re.escape(core)}\b", text, re.I) else ""
+        out["core"] = f"{word} of {the}{core}"
 
 
 _PURPOSE_RE = re.compile(
@@ -1546,7 +1687,10 @@ def decompose(text: str) -> dict:
         # `Python for modelling, data analysis and automation`: what it is for
         # goes to `extra`, the name is the requirement.
         fm = re.match(r"^(?P<obj>.+?)\s+for\s+(?P<why>.+)$", core)
-        if fm and _named(fm.group("obj")) and not _named(fm.group("why")):
+        # (not inside a bracket: `.NET 8 (with working knowledge of .NET Framework for legacy systems)`
+        # was cut at its `for`, rules 0.4.20)
+        if fm and _named(fm.group("obj")) and not _named(fm.group("why")) \
+                and fm.group("obj").count("(") == fm.group("obj").count(")"):
             core, extra = fm.group("obj"), " ".join(x for x in (extra, f"for {fm.group('why')}") if x)
         core = re.sub(r"^(?:the|a|an)\s+", "", _tidy(core, " ,.:-"), flags=re.I)
         # A preposition in front means the head was found inside a longer
@@ -1575,6 +1719,8 @@ def decompose(text: str) -> dict:
             core = f"experience in {core}"
         if re.fullmatch(r"(?:in\s+)?(?:an?\s+|the\s+)?(?:relevant|similar|comparable|related|equivalent)\s+"
                         r"(?:roles?|positions?|capacity|capacities|functions?|jobs?)", core, re.I) \
+                or re.fullmatch(r"(?:in\s+)?(?:the\s+)?(?:functions?|roles?|positions?|tasks?|duties|activities)\s+"
+                                r"(?:described|mentioned|listed|outlined|above)(?:\s+above)?", core, re.I) \
                 or (not core.strip() and re.search(r"\b(?:similar|comparable)\s+(?:roles?|positions?|jobs?)\b", text, re.I)):
             core = "prior experience"
         out.update(head="(years)", head_group="experience", core=core)
@@ -1583,7 +1729,7 @@ def decompose(text: str) -> dict:
         # demand (`Excellent written and verbal communication`).
         words = _keep_terms(rest.split())
         k = 0
-        while k < len(words) - 1 and words[k].lower() in LEVEL_WORDS:
+        while k < len(words) - 1 and _lead_level(words, k):
             k += 1
         if k:
             lv = [LEVEL_WORDS[w.lower()] for w in words[:k]]
@@ -1658,6 +1804,11 @@ def decompose(text: str) -> dict:
             else:
                 out["core"], extra = pm.group("c"), pm.group("p")
             out["extra"] = " ".join(x for x in (out["extra"], extra) if x)
+        # a soft skill written whole is its group before the edges are cut: `Ability to work in a team` lost
+        # `work in` to the rule below and was filed as `team` (rules 0.4.20, found reading batch 14)
+        g = soft_hit(out["core"])
+        if g and g in ("teamwork", "autonomy", "adaptability", "analytical skills", "problem solving"):
+            out["core"] = g
         out["core"] = re.sub(r"^(?:in|of|with|on|for)\s+(?=\S)", "", out["core"], flags=re.I)
         # Rules 0.4.4, from the user's review of batch 2: a preposition left at
         # either edge names nothing (`working on CPaaS`, `development for`), nor
@@ -1698,6 +1849,9 @@ def decompose(text: str) -> dict:
         out["core"] = re.sub(r"^[a-z]+\s+(?:and|&|or)\s+[a-z]+\s+(?:an?|the)\s+(?=\S)", "", out["core"])
         if out["core"].lower() in ("soft", "hard", "people"):
             out["core"] += " skills"      # `Soft skills (communication)`: `Soft` names nothing
+        out["core"], moved = _review_0420_core(out["core"])
+        if moved:
+            out["extra"] = " ".join(x for x in (out["extra"], moved) if x)
         out["core"], moved = _review_045(out["core"])
         if moved:
             out["extra"] = " ".join(x for x in (out["extra"], moved) if x)
@@ -1724,7 +1878,7 @@ def decompose(text: str) -> dict:
         out["core"] = re.sub(r"^(?:in particular|expert-level)\s+(?=\S)", "", out["core"], flags=re.I)
         lead = _keep_terms(out["core"].split())
         k = 0
-        while k < len(lead) - 1 and lead[k].lower() in LEVEL_WORDS:
+        while k < len(lead) - 1 and _lead_level(lead, k):
             k += 1
         if k:
             if not out["level"]:
@@ -1764,6 +1918,9 @@ def decompose(text: str) -> dict:
                 and not re.search(r"\blicen[cs]e\s+[A-Z]\b", bare) \
                 and not re.search(r"\b(?:permit|visa|citizenship|nationality|residency|residence|clearance|"
                                   r"passport)s?\b", bare, re.I) \
+                and not re.match(r"eligible\s+to\s+work\b", bare, re.I) \
+                and not (re.match(r"(?:enrolled|registered|matriculated)\b", bare, re.I)
+                         and re.search(rf"{re.escape(runs[0])}\s+(?:universit|school|college|institut|academ)", bare, re.I)) \
                 and not _name_is_modifier(runs[0], bare) \
                 and not (runs[0] in _CATEGORY_NAMES
                          and re.search(rf"(?<![\w-])[a-z][\w-]*\s+{re.escape(runs[0])}(?!\w)", bare)
@@ -1783,9 +1940,15 @@ def decompose(text: str) -> dict:
         # `Exceptional academic track record` was `academic` (7 rows, batch 8)
         if out["head"] == "track record" and out["core"].lower() == "academic":
             out["core"] = "academic track record"
+        _frame_kept_0420(out, text)
         if out["head_group"] == "experience" and re.fullmatch(r"(?:positions?|roles?|jobs?|functions?)", out["core"],
                                                                   re.I) and re.search(r"\b(?:similar|comparable|equivalent|"
                                                                                       r"relevant)\b", text, re.I):
+            out["core"] = "prior experience"
+        # b15 [4] `5 years of experience in the functions described`: the job itself (rules 0.4.20)
+        if out["head_group"] == "experience" and re.fullmatch(
+                r"(?:the\s+)?(?:functions?|roles?|positions?|tasks?|duties|activities)\s+(?:described|mentioned|listed|"
+                r"outlined|above)(?:\s+above)?", out["core"], re.I):
             out["core"] = "prior experience"
         # a key never opens on a preposition (batch 8: `Comfortable working across IT` gave `across IT`)
         out["core"] = re.sub(r"^(?:across|within|with)\s+(?=\S)", "", out["core"], flags=re.I)
@@ -1858,7 +2021,9 @@ _LANG_FILLER = {
     # `Easy to communicate in English`
     "bilingual", "fully", "completely", "easy", "easily", "ease",
     # rules 0.4.18, the explorer's `Practice in English` (35 adverts): `Practice of English`, `Smooth English`
-    "practice", "practise", "smooth", "smoothly"}
+    "practice", "practise", "smooth", "smoothly",
+    # rules 0.4.20, b14 [2]: the Chinese `职业英语` came out `professionEnglish`
+    "profession"}
 _LANG_NOISE_RE = re.compile(
     r"\b(?:is\s+(?:a\s+(?:strong\s+|big\s+)?plus|an?\s+(?:asset|advantage)|desirable|preferred|required|mandatory)|"
     r"required|mandatory|preferred|essential|"
@@ -1934,7 +2099,9 @@ _SOFT_GROUPS = [
         r"(?:(?:a\s+)?high\s+(?:level\s+of\s+|degree\s+of\s+)?|thrive\s+on\s+a\s+high\s+level\s+of\s+)?autonomy|"
         r"autonomou(?:s|sly)|independen(?:t|ce|tly)|independent\s+(?:work|working|working\s+method|working\s+style)|"
         r"(?:(?:be\s+)?able\s+to\s+|ability\s+to\s+|comfortable\s+|capable\s+of\s+)?"
-        r"work(?:ing)?\s+(?:independently|autonomously)(?:\s+and)?|self\s+directed|self\s+reliant|self\s+reliance"),
+        r"work(?:ing)?\s+(?:independently|autonomously)(?:\s+and)?|self\s+directed|self\s+reliant|self\s+reliance|"
+        # rules 0.4.20, b16 [57] `organize work independently` (the note: `autonomous`)
+        r"organi[sz]e\s+(?:(?:one'?s|their|his|her|your|the)\s+)?(?:own\s+)?work\s+(?:independently|autonomously)"),
      "autonomy"),
     (re.compile(
         r"team\s*work|teamwork|team\s*player|teamlayer|collaborative\s+team\s+player|team\s+spirit|"
@@ -1947,9 +2114,18 @@ _SOFT_GROUPS = [
         r"taste\s+for\s+collaborative\s+work|joy\s+of\s+(?:interdisciplinary\s+)?cooperation|"
         r"collaborate(?:\s+effectively)?|work(?:ing)?\s+collaboratively(?:\s+in\s+a\s+team(?:\s+environment)?)?|"
         r"(?:(?:be\s+)?able\s+to\s+|ability\s+to\s+)?work(?:ing)?(?:\s+(?:well|effectively))?\s+(?:as|in|within)\s+"
-        r"(?:a\s+|part\s+of\s+a\s+)?team(?:\s+(?:environment|setting))?|work\s+as\s+part\s+of\s+a\s+team|"
+        # (a word before `team` since rules 0.4.20: `work effectively as part of a production team`)
+        r"(?:an?\s+(?:[\w-]+\s+)?|part\s+of\s+an?\s+(?:[\w-]+\s+)?)?team(?:\s+(?:environment|setting))?|"
+        r"work\s+as\s+part\s+of\s+a\s+team|"
         r"(?:collaborat(?:e|ing)|work(?:ing)?)(?:\s+(?:effectively|closely|well))?\s+(?:with|across|in)\s+"
-        r"(?:(?:cross\s+functional|multidisciplinary|interdisciplinary|remote|global|distributed|international)\s+)?team"),
+        r"(?:(?:cross\s+functional|multidisciplinary|interdisciplinary|remote|global|distributed|international)\s+)?team|"
+        # rules 0.4.20, the user's review of batches 14-15 (the notes: `teamwork`): `work collaboratively
+        # in a team setting`, `work towards solutions collaboratively`, `thrive in a collaborative and
+        # multicultural environment`
+        r"work(?:ing)?\s+(?:(?!independently|autonomously|or\b|and\b)[\w-]+\s+){0,3}?collaboratively"
+        r"(?:\s+(?:in|within)\s+(?:an?\s+)?team(?:\s+(?:environment|setting))?)?|"
+        r"(?:thrive|work(?:ing)?|succeed|operate|flourish)\s+in\s+an?\s+collaborative(?:\s+(?:and|&)\s+[\w-]+)?\s+"
+        r"(?:environment|setting|culture|team|atmosphere)"),
      "teamwork"),
     (re.compile(
         r"analytical(?:\s+(?:thinking|mindset|mind|spirit|working\s+method|power|reasoning|judgment|judgement|skill|"
@@ -2288,6 +2464,10 @@ _TRAITS = [(re.compile(p), name) for p, name in [
     # rules 0.4.18 (the user, 2026-12-04): the trait is the structured working methods; alone
     # it was dropped from the explorer as a generic word
     (r"(?:well\s+)?structured", "Structured working methods"),
+    # rules 0.4.20, the user's review of batches 14-15: `customer-friendly` (b15 [2], the note
+    # `communication / customer friendly`), `very good contact with people` (b14 [80], `easygoing`)
+    (r"customer\s+friendl(?:y|iness)", "Customer-friendly"),
+    (r"contact\s+with\s+(?:people|others)|easy\s*going", "Easygoing"),
 ]]
 
 

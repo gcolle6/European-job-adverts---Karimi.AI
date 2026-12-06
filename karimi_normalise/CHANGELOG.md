@@ -912,6 +912,62 @@ Format: version · date · what changed · how it was measured.
   Tagging, ...)`), the reading of 2026-12-01. Every name the rules write sent
   through dictionary 0.4.7: 128, 3 not reaching their entry (the near-synonyms
   left on purpose). 1,172 tests, and the two gates that read the local data.
+- **0.4.20** · 2026-12-06 · the user's review of batches 14-17 (wrong: 17, 25,
+  12 and 21 of 100; batch 14 ran on 0.4.16, 15 on 0.4.18, 16-17 on 0.4.19).
+  The user's call: turn the errors into rules, retest until they are split
+  right, set aside for a language model what no rule reads. 79 items: the 75
+  marked wrong and three marked right with a correction in the note. *Read
+  from the notes*: after `, with experience X` comes the context of the ask
+  before it (`Proficient in .NET 8, with working knowledge of .NET Framework`
+  is .NET 8, `Strong proficiency in C, with experience writing firmware` is C;
+  one thing only, a list there is split as before); a frame over one word that
+  names nothing alone stays in the key (`admin skills`, `documentation
+  skills`, `technical understanding`, `understanding of the process`,
+  `Understanding of users`), in the order written (`system understanding`), for
+  a closed list of qualities and generic nouns, never over a soft skill, a
+  name or an activity; teamwork also when written `work collaboratively in a
+  team setting`, `thrive in a collaborative environment`, `collaborate with
+  Product Managers`; adaptability to X is adaptability, X aside; the head in
+  front of a bracket of kinds is repeated (`migrations (mail, endpoints,
+  cloud)`, `testing (unit, integration, e2e)`); kinds of shift (`night
+  shifts`); `or another regulated domain`, `or other ... industries` say
+  nothing; two editions of one product are the product (`Power BI Desktop
+  and Power BI Service`); `Java 8 or higher` is Java, the version aside;
+  degrees: fields in `relevant field (e.g. X, Y)`, `completion of studies (X,
+  Y)`, `Fachinformatiker`, `Graduates of an undergraduate or master's`,
+  `Higher education with N years in X`, `or a comparable qualification` names
+  nothing, `, or in` is one list of fields, the Italian `three-year or
+  master's degree`; the right to work somewhere is `Eligible to work in X`;
+  `Conducting large-scale transformations` keeps its verb (the note);
+  `energy` after `characterized by` is Energetic, `contact with people`
+  Easygoing (the note). *The translator's words*: `professionEnglish`, the
+  Dutch `Uitgesproken trackrecord` (`Spoken track record`), the Lithuanian
+  `tarpfunkcinius` (`telephonic`, cross-functional), the French `Rigueur et
+  sens de l'organisation` half translated, the Turkish `güçlü` (`powerful`) and
+  `Having`. *Found while reading*: `Ability to work in a team` was `team` (the
+  edge rule cut `work in` before the soft skill was read); `Clean code` was
+  `Clean`. *Set aside for the language model* (six, in
+  `New project/output/llm_set_aside/`, local): a Chinese list of architecture
+  patterns, the Swiss vocational training, a Chinese sentence on learning, a
+  verb with two objects into three results, two sentences with a relative
+  clause. *Left for the user* (four): `Oracle PL / SQL`, `understand and
+  interpret drawings, BOMs and procedures`, `deployment architectures for
+  production-grade AI`, `Passion for New Business`. *Changed readings*: the
+  batch 9 test `Proficiency in Python, with practical experience building
+  applications using LLMs` is now Python alone; `Excellent relational skills`
+  is `relational skills`. *Measured*: the 69 items the rules can read come out
+  as the notes say (69 of 69; 2 of 79 were right already before).
+  `rule_diff` against 0.4.19 on 4,000 items of batches 14-17 and 3,000 of
+  batches 1-13, every changed line read: 49 and 29 change, all intended (the
+  review's own items, `technical skills` and the other frames kept, teamwork
+  and autonomy read whole, degrees and languages recovered, `or other X`
+  filler gone, versions with `or higher`). The first draft changed 95 and 60:
+  some twenty regressions found by that reading and fixed before release
+  (`, particularly Excel` read as `including`, headings that carried a level
+  dropped with it, every word in -al taken for a quality, `IT Operations or
+  system administration`, `Concepts and Tools like Selenium`, a version
+  already in a bracket, `work effectively` left alone), each now a control
+  in `tests/test_rules_0420.py`. 1,309 tests.
 
 ## Dictionary
 
