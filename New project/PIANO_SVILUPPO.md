@@ -834,6 +834,53 @@ to work` con `together in the team` come qualificatore (P6), mentre l'API dà la
 anche la ragione per cui la parità tra API e lotto si ferma al 99,3%. Correzione: `pos.set_context`
 dell'item prima del suo `decompose`, poi una catena nuova (dizionario 0.4.10).
 
+### Strategy & consulting, e lotti più veloci (2026-12-09)
+
+**La persona**: da oggi si elaborano solo annunci strategy & consulting
+(`europe_strategy_consulting_jobs.json`, copiato dalla cartella VentuReka, mai spostato);
+il software resta come dati passati. 13.732 annunci, 12.892 con `must_have`, nessuno in comune con
+i file software. Formato diverso: `job_id`, `must_have` come lista, paese in codice ISO, **nessuna
+azienda né id di azienda**. Prima di partire, tre decisioni e lo snellimento dei lotti.
+
+1. **Il dizionario si estende, non si rifà.** Lo 0.4.9 resta intero: nomi, gruppi, conteggi. Si
+   aggiunge solo quello che non sa collocare (ricerca `topic` o `nuovo`), raggruppato come fa il
+   lotto (`New project/extend_dictionary.py`, catena `deploy/extend_chain.sh`). La base sono i primi
+   8.595 annunci (2/3) dell'ordine dei lotti (seme 20261209, `external_job.order`), elaborati in
+   locale con la libreria contro lo 0.4.9 (`strategy_base.py`): lo stesso codice dell'API, quindi
+   nessun problema di parità. Lotto 1: i 1.000 dopo la base; lotto 2: il resto, 3.297. Ricostruire
+   da zero avrebbe rinominato gruppi software, perché un gruppo prende il nome dalla grafia più
+   frequente e i dati strategy cambiano le frequenze. Il difetto del contesto del tagger (sopra)
+   resta per una ricostruzione da zero: la base strategy passa dall'API, che non lo ha.
+2. **Explore senza aziende: la soglia conta le fonti.** Fonte = l'azienda dove l'export la nomina,
+   altrimenti la lista `must_have` dell'annuncio (633 liste ripetute identiche, una 33 volte: lo
+   stesso annuncio ripubblicato). Soglia: 30 annunci da 8 fonti. Più debole delle aziende (un'azienda
+   con 8 annunci diversi passa), e il sito lo dice. Ottantadue annunci europei scritti con codici ISO
+   mancanti (Ucraina, Macedonia del Nord, Monaco...) ora contano.
+3. **Il sito: un menu per famiglia.** Tutte / Software and data / Strategy and consulting. Ogni
+   annuncio porta `fam`; le righe di prima sono software. Explore si costruisce per famiglia e per
+   tutte insieme, ognuna con le sue soglie; `GET /v1/explore?family=<chiave>`. Il dizionario unico è
+   ciò che rende `English` sommabile fra le famiglie. `Process` aggiunto a `GENERIC` (difetto sopra).
+
+**Lo snellimento, misurato.**
+
+* **Il giudice in parallelo** (idea della persona): il controllo gira su 4 task, ognuno con il suo
+  giudice e un quarto delle domande; il task 0 raccoglie le risposte e controlla come prima
+  (`check.share`, `check.gather`). Sulla stessa macchina non si guadagna: la CPU è già piena.
+* **Il verdetto prima, il motivo solo per DIFFERENT** (`tester.ask(reasons="different")`). Misurato
+  in locale su 120 domande del lotto 17: verdetti identici 120 su 120, domande trappola 21 su 21. Il
+  guadagno è più piccolo di quanto avevo detto: il motivo pesa un quarto di una risposta SAME (4,0 s
+  contro 5,5), ma una DIFFERENT costa una seconda chiamata (8,4 s contro 5,6). Su un controllo vero,
+  10-16% in meno. La guida del giudice è già riusata dal server (997 dei 1.087 token in cache).
+* **Il lotto su 4 task**: ogni task un pezzo da 500 su quattro, l'ultimo che vede tutti i pezzi li
+  unisce (`store.create_once`); stessi file di un task solo, verificato in un test.
+* **Immagini di base**: librerie, modelli, llama.cpp e il giudice in `karimi-base` e
+  `karimi-check-base`, rifatte solo quando cambia quello che contengono (`deploy/base_tag.sh`).
+  Prima ogni deploy costava ~11 + ~9 minuti di build.
+* **Revisione a tre voti**: corretto, accettabile, sbagliato; le regole solo per gli sbagliati.
+* **Memoria condivisa fra lotti: lasciata, sui numeri.** Le domande del giudice ripetute fra lotti
+  sono 36 su 2.366 (1,5%), e una memoria condivisa toglierebbe senso alle domande trappola. Le
+  traduzioni già viste sono il 23-27% degli item non inglesi dei lotti strategy: utile, rimandata.
+
 ### Revisione umana e Curator (2026-11-17)
 
 * **Revisione di una persona**: l'unico numero che conta tutti gli errori,

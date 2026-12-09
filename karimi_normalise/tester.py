@@ -391,8 +391,9 @@ def _verdict(text: str, last: bool = False) -> bool | None:
 # ---------------------------------------------------------------- asking
 
 
-def _chat(url: str, messages: list[dict], max_tokens: int) -> str:
-    body = json.dumps({"messages": messages, "temperature": 0, "max_tokens": max_tokens}).encode()
+def _chat(url: str, messages: list[dict], max_tokens: int, stop: list[str] | None = None) -> str:
+    body = json.dumps({"messages": messages, "temperature": 0, "max_tokens": max_tokens,
+                       **({"stop": stop} if stop else {})}).encode()
     req = urllib.request.Request(f"{url}/v1/chat/completions", body, {"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=600) as r:
         return json.loads(r.read())["choices"][0]["message"]["content"]
@@ -412,16 +413,31 @@ def questions_for(kind: str) -> list[str]:
     return ["strict", "theme"] if kind == "requirement" else ["role"]
 
 
-def ask(url: str, name: str, prompt: str, d: pd.DataFrame) -> pd.DataFrame:
+VERDICT_TOKENS = 8      # the verdict line alone: SAME or DIFFERENT, cut at the first line break
+
+
+def ask(url: str, name: str, prompt: str, d: pd.DataFrame, reasons: str = "all") -> pd.DataFrame:
     """One answer per pair and question. Cached by model, prompt and text: a
     re-run, or a second prompt sharing a message, asks nothing twice.
 
     A `question` column asks that one question only (the check asks `strict`
     of a group match and `theme` of a topic match); without it, every
-    question of the pair's kind."""
+    question of the pair's kind.
+
+    ``reasons``: `all` asks every answer whole, verdict and reason, as the judge
+    was calibrated. `different` (the check, 2026-12-09) asks the verdict line
+    alone, and the whole answer only where the verdict is not SAME: the verdict
+    is the first line of the same answer at temperature 0, so it is the same
+    verdict, and the reason, read only on a pair the judge rejects, is a
+    quarter of the judge's time (5,113 answers: 3.6 s of a median 4.9). An
+    answer kept without its reason is marked `full: false` in the cache, and
+    asked again whole if a caller wants all the reasons."""
+    if reasons not in ("all", "different"):
+        raise ValueError(f"reasons: 'all' or 'different', not {reasons!r}")
     seen, rows = _cache(), []
     OUT.mkdir(parents=True, exist_ok=True)
     reason_first = PROMPTS[prompt]["reason_first"]
+    whole = reasons == "all" or reason_first          # a reason-first prompt has no verdict line to stop at
     with CACHE.open("a", encoding="utf-8") as f:
         for r in d.itertuples():
             for q in ([r.question] if "question" in d.columns else questions_for(r.kind)):
@@ -433,11 +449,16 @@ def ask(url: str, name: str, prompt: str, d: pd.DataFrame) -> pd.DataFrame:
                     continue
                 m = _messages(r, q, prompt)
                 k = _key(name, m)
-                if k not in seen:
+                if k not in seen or (whole and not seen[k].get("full", True)):
                     s = time.time()
-                    text = _chat(url, m, 160 if reason_first else 40)
+                    if whole:
+                        text, full = _chat(url, m, 160 if reason_first else 40), True
+                    else:
+                        text, full = _chat(url, m, VERDICT_TOKENS, stop=["\n"]), False
+                        if _verdict(text) is not True:     # DIFFERENT, or no verdict: the whole answer
+                            text, full = _chat(url, m, 40), True
                     seen[k] = {"key": k, "judge": name, "text": text.strip(),
-                               "seconds": round(time.time() - s, 2)}
+                               "seconds": round(time.time() - s, 2), "full": full}
                     f.write(json.dumps(seen[k], ensure_ascii=False) + "\n")
                     f.flush()
                 x = seen[k]

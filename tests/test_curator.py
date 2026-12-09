@@ -43,7 +43,8 @@ def _run(*cores: str) -> list[dict]:
 def _judge(reply: str, monkeypatch, tmp_path):
     monkeypatch.setattr(tester, "OUT", tmp_path / "tester")
     monkeypatch.setattr(tester, "CACHE", tmp_path / "tester" / "answers.jsonl")
-    monkeypatch.setattr(tester, "_chat", lambda url, m, n: reply)
+    # a stop sequence cuts the reply where a server would (`tester.ask`, the verdict line first)
+    monkeypatch.setattr(tester, "_chat", lambda url, m, n, stop=None: reply.split(stop[0])[0] if stop else reply)
 
 
 def test_detects_only_spellings_of_known_names():

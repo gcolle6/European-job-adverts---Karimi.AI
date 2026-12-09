@@ -57,6 +57,7 @@ import hashlib
 import json
 import math
 import os
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -199,11 +200,95 @@ def draw(pairs: pd.DataFrame, sizes: dict, seed: str) -> pd.DataFrame:
 def judge(pairs: pd.DataFrame, url: str, name: str = JUDGE_NAME) -> pd.DataFrame:
     from . import tester
 
-    d = pairs.assign(id=[f"p{i}" for i in range(len(pairs))], b_example="",
-                     question=[QUESTION[k] for k in pairs["sample"]],
-                     group=[tester.group(k, a, b) for k, a, b in zip(pairs.kind, pairs.a, pairs.b)])
-    a = tester.ask(url, name, JUDGE_PROMPT, d)
+    d = questions(pairs)
+    # the verdict first, the reason only where it is DIFFERENT (`tester.ask`, 2026-12-09)
+    a = tester.ask(url, name, JUDGE_PROMPT, d, reasons="different")
     return d.merge(a[["id", "judge_same", "by", "text"]], on="id")
+
+
+def questions(pairs: pd.DataFrame) -> pd.DataFrame:
+    """The pairs as the judge is asked them: an id, the question for the sample, the pair's group."""
+    from . import tester
+
+    return pairs.assign(id=[f"p{i}" for i in range(len(pairs))], b_example="",
+                        question=[QUESTION[k] for k in pairs["sample"]],
+                        group=[tester.group(k, a, b) for k, a, b in zip(pairs.kind, pairs.a, pairs.b)])
+
+# ---------------------------------------------------------------- 3b. the judge on several tasks
+# The user's idea, 2026-12-09: the judge's questions divided among several
+# machines. One task asks about 160 questions one after the other, 30-50
+# minutes on Cloud Run; the CPU is full, so a second request on the same
+# machine gains little. With the check job run as N tasks (`--tasks`), every
+# task starts its own judge, draws the same questions (the sample is seeded by
+# the job, the canaries are fixed) and asks every N-th one; its answers go to
+# the store. Task 0, the leader, then reads the others' answers into its cache
+# and runs the check as before: every question it would ask is answered, so
+# the check is the same check, in about a quarter of the time at four tasks.
+# A task that never writes its answers is waited for a while; its questions
+# are then asked by the leader itself, slower and still right.
+
+JUDGE_DIR = "judge/"          # under the job: answers-<task>.jsonl, the judge's answers of each task
+MIN_WAIT_MINUTES = 5          # the leader waits at least this long for the others, and at most
+WAIT_FACTOR = 2               # this many times its own share's time on top
+
+
+def task_slot() -> tuple[int, int]:
+    """This execution's task and how many there are: Cloud Run sets both; one task elsewhere."""
+    return (int(os.environ.get("CLOUD_RUN_TASK_INDEX") or 0),
+            max(1, int(os.environ.get("CLOUD_RUN_TASK_COUNT") or 1)))
+
+
+def all_questions(job: str, postings: list[dict]) -> pd.DataFrame:
+    """Every question the check puts to the judge's model on a run, in one fixed order:
+    the run's sample, then the planted pairs."""
+    q = pd.concat([questions(draw(pairs_from_results(postings), SAMPLE, job)), questions(canary_pairs())],
+                  ignore_index=True)
+    return q.assign(id=[f"q{i}" for i in range(len(q))])
+
+
+def share(job: str, task: int, tasks: int, judge_url: str, store=None) -> int:
+    """This task's share of the judge's questions on `job`, asked, and every answer it holds
+    written to the store for the leader. Returns how many questions it had."""
+    from . import tester
+
+    store = store or open_store()
+    s = read_json(store, jf(job, "status.json")) or {}
+    mine = pd.DataFrame()
+    if s.get("state") == "done":
+        with store.open_read(jf(job, "results.jsonl")) as f:
+            postings = [json.loads(x) for x in f if x.strip()]
+        mine = all_questions(job, postings).iloc[task::tasks]
+        if len(mine):
+            tester.ask(judge_url, JUDGE_NAME, JUDGE_PROMPT, mine, reasons="different")
+    text = tester.CACHE.read_text(encoding="utf-8") if tester.CACHE.exists() else ""
+    store.write_text(jf(job, f"{JUDGE_DIR}answers-{task}.jsonl"), text)
+    _log("INFO", event="karimi_judge_share", job=job, task=task, tasks=tasks, questions=int(len(mine)))
+    return int(len(mine))
+
+
+def gather(job: str, tasks: int, own_seconds: float, store=None) -> int:
+    """The leader's wait for the other tasks' answers, read into its own cache.
+
+    Waits until every other task has written, or MIN_WAIT_MINUTES plus WAIT_FACTOR
+    times the leader's own share's time. Returns how many tasks' answers it read."""
+    from . import tester
+
+    store = store or open_store()
+    names = [jf(job, f"{JUDGE_DIR}answers-{t}.jsonl") for t in range(1, tasks)]
+    deadline = time.time() + MIN_WAIT_MINUTES * 60 + WAIT_FACTOR * own_seconds
+    while not all(store.exists(n) for n in names) and time.time() < deadline:
+        time.sleep(10)
+    got = 0
+    tester.OUT.mkdir(parents=True, exist_ok=True)
+    with tester.CACHE.open("a", encoding="utf-8") as f:
+        for n in names:
+            text = store.read_text(n) if store.exists(n) else None
+            if text:
+                f.write(text if text.endswith("\n") else text + "\n")
+                got += 1
+    _log("INFO" if got == len(names) else "WARNING", event="karimi_judge_gathered", job=job,
+         tasks=tasks, read=got + 1)
+    return got
 
 
 def canary_pairs() -> pd.DataFrame:
@@ -638,6 +723,15 @@ def main(argv: list[str] | None = None) -> None:
     elif args.sweep:
         sweep(rebuild=args.explore)
     else:
+        # Several tasks (3b): each asks its share of the judge's questions; the
+        # others stop there, the leader gathers their answers and checks.
+        task, tasks = task_slot()
+        if tasks > 1 and args.judge_url:
+            t0 = time.time()
+            share(args.job, task, tasks, args.judge_url)
+            if task > 0:
+                return
+            gather(args.job, tasks, time.time() - t0)
         # Exit 0 whatever the light: a red run is a finding, not a failed check.
         # The alert comes from the log line, not from the execution failing.
         check(args.job, judge_url=args.judge_url)

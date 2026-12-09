@@ -7,6 +7,10 @@
 # `.gcloudignore` keeps the upload to the code; the dictionary comes from the
 # EU bucket. Tests run BEFORE this, on your machine (`deploy/release.sh`):
 # the gates need the labelled sheets, which never leave it.
+#
+# Two images since 2026-12-09: the base (libraries and models, deploy/Dockerfile.base),
+# built only when its tag is not in the registry, and the image proper on top of it
+# (code and dictionary). Until 0.4.9 every deploy rebuilt everything: ~11 minutes here.
 
 substitutions:
   _REGION: europe-west1            # open decision: europe-west1 (Belgium) or europe-west8 (Milan)
@@ -25,10 +29,33 @@ steps:
     # the folder first: gsutil -m refuses a destination that does not exist
     args: ["-c", "mkdir -p dictionary && gsutil -m cp 'gs://${PROJECT_ID}-dictionaries/${_DICT_VERSION}/*' dictionary/ && ls -l dictionary"]
 
+  - id: base
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    # the base image of these libraries and models: from the registry if it is there, else built and pushed
+    args:
+      - -c
+      - |
+        set -eu
+        base="${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/karimi-base:$$(sh deploy/base_tag.sh main)"
+        if docker pull "$$base" > /dev/null 2>&1; then
+          echo "base reused: $$base"
+        else
+          echo "base built: $$base"
+          docker build -f deploy/Dockerfile.base -t "$$base" .
+          docker push "$$base"
+        fi
+        echo "$$base" > base_image
+
   - id: image
     name: gcr.io/cloud-builders/docker
-    args: ["build", "-f", "deploy/Dockerfile",
-           "-t", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/karimi:${_TAG}", "."]
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -eu
+        docker build -f deploy/Dockerfile --build-arg "BASE=$$(cat base_image)" \
+          -t "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/karimi:${_TAG}" .
 
 images:
   - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/karimi:${_TAG}"

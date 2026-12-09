@@ -61,6 +61,15 @@ class LocalStore:
     def exists(self, name: str) -> bool:
         return (self.root / name).exists()
 
+    def create_once(self, name: str, text: str) -> bool:
+        """Write ``name`` only if it does not exist yet; True for the one caller that wrote it."""
+        try:
+            with self._p(name).open("x", encoding="utf-8") as f:
+                f.write(text)
+            return True
+        except FileExistsError:
+            return False
+
     def jobs(self) -> list[str]:
         d = self.root / "jobs"
         return sorted(p.name for p in d.iterdir() if p.is_dir()) if d.exists() else []
@@ -106,6 +115,18 @@ class GCSStore:
 
     def exists(self, name: str) -> bool:
         return self.bucket.blob(name).exists()
+
+    def create_once(self, name: str, text: str) -> bool:
+        """Write ``name`` only if it does not exist yet; True for the one caller that wrote it.
+
+        The bucket decides (`if_generation_match=0`): of two tasks writing at once, one wins."""
+        from google.api_core.exceptions import PreconditionFailed
+
+        try:
+            self.bucket.blob(name).upload_from_string(text, content_type="text/plain", if_generation_match=0)
+            return True
+        except PreconditionFailed:
+            return False
 
     def jobs(self) -> list[str]:
         it = self.client.list_blobs(self.bucket_name, prefix="jobs/", delimiter="/")

@@ -1,8 +1,28 @@
 """The site's explorer, kept up to date by the runs: counts of adverts per requirement.
 
     python -m karimi_normalise.explore --base <out.jsonl>     # the export's adverts, from the batch (local)
+    python -m karimi_normalise.explore --base <out.jsonl> --source strategy-and-consulting <batch> <export>
     python -m karimi_normalise.explore --rebuild              # rebuild from the store (KARIMI_STORE)
     python -m karimi_normalise.explore --contribute <job>     # one checked run, then rebuild
+
+**Role families** (the user, 2026-12-09). From that day only strategy and
+consulting adverts are processed; the software and data adverts are the ones
+of before. Every advert carries its family (`fam`, a key of FAMILIES; a row
+stored before the field existed is software and data, there was nothing
+else), and the explorer is built once per family and once for all of them
+together, when there is more than one. One dictionary serves both, so
+`English` is one requirement in either and the joint counts add up. Each
+view applies the floors to its own adverts: a requirement can be shown for
+all families together and not for one alone.
+
+**Sources** (same day). The floor of MIN_COMPANIES companies keeps one
+employer's advert, posted many times, from passing for a trend. The strategy
+export names no company, so where an advert has none its SOURCE is its list
+of requirements (`t`, a hash of the `must_have` items): 633 lists repeat in
+that export, one 33 times, the same advert posted again. The floor counts
+sources: a company where the export names it, the list where it does not.
+Weaker than companies (one employer with eight different adverts passes), so
+the index says how many adverts name their company (`companies_named`).
 
 Decided 2026-11-15 with Karimi's agreement: every run that passes its check
 adds its adverts to the explorer, so a requirement already listed gains
@@ -69,6 +89,13 @@ from . import categories, errors
 from .store import jf, now, open_store, read_json, write_json
 
 FAMILY = "Software and data"
+# The role families, key -> name, in the order the site lists them (the user, 2026-12-09).
+FAMILIES = {"software-and-data": FAMILY, "strategy-and-consulting": "Strategy and consulting"}
+DEFAULT_FAMILY = "software-and-data"         # a row with no `fam`: stored before families existed
+ALL, ALL_NAME = "all", "All families"        # the joint view, made when there is more than one family
+# Where each family's base adverts come from, for the index's one-line description.
+EXPORT_OF = {"software-and-data": "European export of August 2026",
+             "strategy-and-consulting": "European export of December 2026"}
 MIN_ADS = 30
 MIN_COMPANIES = 8
 MIN_ROLE_ADS = 40
@@ -129,6 +156,13 @@ COUNTRY_EN = {
     "HR": "Croatia", "EE": "Estonia", "LV": "Latvia", "SI": "Slovenia", "MT": "Malta", "CY": "Cyprus",
     "RS": "Serbia", "IS": "Iceland", "AE": "United Arab Emirates", "Hrvatska": "Croatia", "Suisse": "Switzerland",
     "Svizzera": "Switzerland", "Belgique": "Belgium", "Österreich ": "Austria", "Lietuva": "Lithuania",
+    # European countries the strategy export writes as ISO codes, missing until 2026-12-09: 82 of its
+    # adverts would have left the counts as non-European (Ukraine 47, North Macedonia 13, Monaco 11 ...)
+    "UA": "Ukraine", "MK": "North Macedonia", "MC": "Monaco", "LI": "Liechtenstein", "BA": "Bosnia and Herzegovina",
+    "ME": "Montenegro", "MD": "Moldova", "AL": "Albania", "XK": "Kosovo", "AD": "Andorra", "SM": "San Marino",
+    "VA": "Vatican City",
+    # named, but not in EUROPE (the user's Europe, 2026-11-26)
+    "TR": "Turkey", "GE": "Georgia", "RU": "Russia", "BY": "Belarus",
 }
 
 # The explorer counts European adverts only (the user, 2026-11-26): the new postings sent
@@ -147,8 +181,39 @@ EUROPE = {
 
 
 def in_europe(rows: list[dict]) -> list[dict]:
-    """The adverts the explorer counts: a European country, or no country from the export."""
-    return [r for r in rows if r.get("country") in EUROPE or (not r.get("country") and r.get("src") == "export")]
+    """The adverts the explorer counts: a European country, or no country from the export.
+
+    The country is named again here, so a row stored before its code was known
+    (`UA` until 2026-12-09) is read as the country it is."""
+    rows = [{**r, "country": COUNTRY_EN.get(r.get("country") or "", r.get("country") or "")} for r in rows]
+    return [r for r in rows if r["country"] in EUROPE or (not r["country"] and r.get("src") == "export")]
+
+
+def family_key(value) -> str | None:
+    """The family key of a posting's `family` field: a key or a name, any case; none is software
+    and data (every advert before 2026-12-09). An unknown family is None: never counted as another."""
+    v = " ".join(str(value or "").split()).casefold()
+    if not v:
+        return DEFAULT_FAMILY
+    for k, name in FAMILIES.items():
+        if v in (k, name.casefold()):
+            return k
+    return None
+
+
+def fam(row: dict) -> str:
+    """The family of a stored advert row."""
+    return row.get("fam") or DEFAULT_FAMILY
+
+
+def template_key(items) -> str:
+    """An advert's list of requirements, as a source: the same list posted again is the same source.
+
+    Order, case and spacing do not make another list."""
+    if isinstance(items, str):
+        items = items.split("\n")
+    norm = sorted({" ".join(str(x).split()).casefold() for x in items or [] if str(x).strip()})
+    return _hash("template:" + "\n".join(norm)) if norm else ""
 
 # Objects that name no requirement on their own: fragments of the frame.
 GENERIC = {
@@ -166,6 +231,9 @@ GENERIC = {
     # a topic of debris named after a cut Dutch word (`leergier`): `and`, `combine`, `winform`,
     # `prompt`, `vault`. Shown as `And` once the floor went to 0.4 (the user, 2026-12-04)
     "leergier",
+    # dictionary 0.4.9 names the group `process`, not `processes` (above): shown as `Process`,
+    # 152 adverts, left for the next round on 2026-12-06 and done in it (2026-12-09)
+    "process",
 }
 
 # Signals of the run report that say the SPLIT went wrong: these block a run.
@@ -176,6 +244,8 @@ DROPPED = ("not_counted", "damaged", "no_topic", "degree_suspect", "generic")
 BASE, RUNS, DECISIONS = "explore/base.jsonl", "explore/runs/", "explore/decisions/"
 INDEX, REQUIREMENTS, BUILT, CATEGORIES = ("explore/index.json", "explore/requirements.json",
                                          "explore/built.json", "explore/categories.json")
+# One family's view (`family_files`): INDEX and REQUIREMENTS are the default view, the first of `views`
+FAMILY_DIR = "explore/family/"
 
 
 def _hash(text: str) -> str:
@@ -359,9 +429,16 @@ def gate(check_out: dict | None) -> tuple[bool, str]:
 
 
 def run_rows(inputs: list[dict], results: list[dict], job: str) -> tuple[list[dict], Counter]:
-    """A run's adverts as the explorer stores them, and what each rule dropped."""
+    """A run's adverts as the explorer stores them, and what each rule dropped.
+
+    A posting of a family the explorer does not know is not stored at all
+    (`unknown_family`, counted per posting): its adverts would land in no view."""
     rows, dropped = [], Counter()
     for p, res in zip(inputs, results):
+        family = family_key(p.get("family"))
+        if family is None:
+            dropped["unknown_family"] += 1
+            continue
         reqs = []
         for r in res.get("requirements") or []:
             why = keep(r)
@@ -376,16 +453,32 @@ def run_rows(inputs: list[dict], results: list[dict], job: str) -> tuple[list[di
         country = str(p.get("country") or p.get("geo_country") or "").strip()
         rows.append({"k": advert_key(p.get("id"), p.get("title") or "", p.get("must_have")),
                      "c": _hash(f"company:{company}") if company else "",
+                     "t": template_key(p.get("must_have")), "fam": family,
                      "country": COUNTRY_EN.get(country, country), "sen": str(p.get("seniority") or ""),
                      "role": t.get("title_name") or t.get("title_role") or "", "src": job,
                      "rv": t.get("rules_version", ""), "r": reqs})
     return rows, dropped
 
 
-def base_rows(batch: str | Path, export: str | Path) -> tuple[list[dict], Counter]:
-    """The export's adverts, from the batch the dictionary was frozen from, by the same `keep`."""
+def export_id(r: dict):
+    """A posting's id in an export: `_id` in the August one, `job_id` in the strategy one."""
+    for k in ("_id", "job_id", "id"):
+        if r.get(k) not in (None, ""):
+            return r[k]
+    return None
+
+
+def base_rows(batch: str | Path, export: str | Path, family: str = DEFAULT_FAMILY) -> tuple[list[dict], Counter]:
+    """The export's adverts, from the batch the dictionary was frozen from, by the same `keep`.
+
+    ``family`` is the key the adverts are counted under. The export's fields are read
+    in either format: the August one (`_id`, `geo_country`, `company_id`, `must_have`
+    as text) and the strategy one (`job_id`, `country` as an ISO code, no company,
+    `must_have` as a list)."""
     from .versions import RULES_VERSION
 
+    if family not in FAMILIES:
+        raise ValueError(f"unknown family {family!r}: one of {sorted(FAMILIES)}")
     batch = Path(batch)
     a = pd.read_parquet(batch / "must_have_atoms.parquet",
                         columns=["posting_id", "atom", "route", "counted", "req_topic", "req_group", "req_space",
@@ -394,7 +487,7 @@ def base_rows(batch: str | Path, export: str | Path) -> tuple[list[dict], Counte
                           "req_level": "level", "req_degree": "degree"}).fillna("")
     t = pd.read_parquet(batch / "titles.parquet", columns=["posting_id", "title_name"]).drop_duplicates("posting_id")
     roles = dict(zip(t.posting_id, t.title_name.fillna("")))
-    meta = {r["_id"]: r for r in json.loads(Path(export).read_text(encoding="utf-8"))}
+    meta = {export_id(r): r for r in json.loads(Path(export).read_text(encoding="utf-8"))}
     by, dropped = {}, Counter()
     for r in a.to_dict("records"):
         why = keep(r)
@@ -405,8 +498,10 @@ def base_rows(batch: str | Path, export: str | Path) -> tuple[list[dict], Counte
     rows = []
     for pid, reqs in by.items():
         m = meta.get(pid, {})
-        country = m.get("geo_country") or ""
-        rows.append({"k": advert_key(pid), "c": _hash(f"company:{m['company_id']}") if m.get("company_id") else "",
+        country = str(m.get("geo_country") or m.get("country") or "").strip()
+        company = m.get("company_id") or m.get("company") or ""
+        rows.append({"k": advert_key(pid), "c": _hash(f"company:{company}") if company else "",
+                     "t": template_key(m.get("must_have")), "fam": family,
                      "country": COUNTRY_EN.get(country, country), "sen": m.get("seniority") or "",
                      "role": roles.get(pid, ""), "src": "export", "rv": RULES_VERSION, "r": reqs})
     return rows, dropped
@@ -481,11 +576,15 @@ def unique(rows: list[dict]) -> list[dict]:
     return out
 
 
-def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = False) -> tuple[dict, list[dict]]:
+def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = False,
+              family: tuple[str, str] = (DEFAULT_FAMILY, FAMILY),
+              families: list[dict] | None = None) -> tuple[dict, list[dict]]:
     """The explorer's index and one record per requirement shown, from advert rows.
 
     ``categorise(names, spaces) -> categories``; ``source`` goes into the index
-    as given, beside the floors. The five charts per requirement:
+    as given, beside the floors. ``family`` is the view's (key, name) and
+    ``families`` every view the site can choose (`rebuild`); the rows are the
+    view's already. The five charts per requirement:
 
     1. roles      — the roles that ask for it most, as a share of that role's adverts;
     2. seniority  — the share at each seniority level, against all its adverts;
@@ -500,8 +599,9 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
     # today's merges, and today's GENERIC: a word added to the list later (`leergier`, 2026-12-04)
     # also leaves the rows stored before it, as the merges reach them (`keep` ran when they were stored)
     rows = [{**r, "r": [q for q in map(_merge_q, r["r"]) if q[0] not in GENERIC]} for r in rows]
-    ads = pd.DataFrame([{"posting_id": r["k"], "company": r["c"] or None, "country": r["country"],
-                         "seniority": r["sen"], "title_name": r["role"]} for r in rows])
+    # the source of an advert: its company where the export names one, else its list of requirements
+    ads = pd.DataFrame([{"posting_id": r["k"], "company": r["c"] or None, "source": r["c"] or r.get("t") or None,
+                         "country": r["country"], "seniority": r["sen"], "title_name": r["role"]} for r in rows])
     a = pd.DataFrame([{"posting_id": r["k"], "obj": q[0], "req_group": q[1], "req_space": q[2],
                        "req_head_group": q[3], "req_core": q[4], "req_level": q[5], "req_degree": q[6]}
                       for r in rows for q in r["r"]])
@@ -512,8 +612,9 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
 
     per = a.merge(ads, on="posting_id")
     by_obj = per.groupby("obj")
-    stats = pd.DataFrame({"ads": by_obj.posting_id.nunique(), "companies": by_obj.company.nunique()})
-    kept = stats[(stats.ads >= MIN_ADS) & (stats.companies >= MIN_COMPANIES)].sort_values("ads", ascending=False)
+    stats = pd.DataFrame({"ads": by_obj.posting_id.nunique(), "companies": by_obj.company.nunique(),
+                          "sources": by_obj.source.nunique()})
+    kept = stats[(stats.ads >= MIN_ADS) & (stats.sources >= MIN_COMPANIES)].sort_values("ads", ascending=False)
 
     pa = per[per.obj.isin(kept.index)]
     ad_sets = pa.groupby("obj").posting_id.agg(set).to_dict()
@@ -540,7 +641,7 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
             first[n] = o
     if join and not _named_once:
         rows = [{**r, "r": [[join.get(q[0], q[0]), *q[1:]] for q in r["r"]]} for r in rows]
-        return aggregate(rows, categorise, source, _named_once=True)
+        return aggregate(rows, categorise, source, _named_once=True, family=family, families=families)
     # what the review dropped by its name (part C): not shown, not in the floors, not in `with`
     drop = [o for o in kept.index if names.get(o, o) in DROPPED_NAMES]
     if drop:
@@ -561,7 +662,8 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
         inside = contained(names.get(o, o), [s for s in shown_names if category[o] != categories.EDUCATION
                                              or s[1] == categories.EDUCATION])
         tail.append({"name": names.get(o, o), "category": category[o], "ads": int(hidden.ads[o]),
-                     "companies": int(hidden.companies[o]), "floor": floors[category[o]],
+                     "companies": int(hidden.companies[o]), "sources": int(hidden.sources[o]),
+                     "floor": floors[category[o]],
                      "contains": {"name": inside[0], "category": inside[1]} if inside else None})
     order = {c: i for i, c in enumerate(categories.ORDER)}
     tail.sort(key=lambda t: (order.get(t["category"], len(order)), -t["ads"], t["name"]))
@@ -598,8 +700,8 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
         withs = sorted(withs, key=lambda x: (-x[2], -x[1]))[:TOP_WITH]
         reqs.append({
             "id": slug[o], "name": names.get(o, o), "category": category[o],
-            "ads": int(len(s)), "companies": int(kept.companies[o]),
-            "share": round(len(s) / total, 5), "family": FAMILY,
+            "ads": int(len(s)), "companies": int(kept.companies[o]), "sources": int(kept.sources[o]),
+            "share": round(len(s) / total, 5), "family": family[1],
             "roles": sorted([{"role": r, "ads": int(n), "of": int(role_n[r]), "share": round(n / role_n[r], 5)}
                              for r, n in roles.items()], key=lambda x: -x["share"])[:TOP_ROLES],
             "seniority": _shares(m.seniority, sen_n, SENIORITY),
@@ -612,14 +714,20 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
                       "lift": round(lift, 2)} for o2, j, lift in withs],
         })
 
+    named = round(float(ads.company.notna().mean()), 4) if total else 1.0
     index = {
         "generated": now(),
         "source": {"adverts": total, **source,
-                   "rules": {"min_ads": MIN_ADS, "min_companies": MIN_COMPANIES, "min_role_ads": MIN_ROLE_ADS,
+                   # the share of adverts that name their company: under 1, some sources are lists
+                   "companies_named": named,
+                   "rules": {"min_ads": MIN_ADS, "min_companies": MIN_COMPANIES, "min_sources": MIN_COMPANIES,
+                             "min_role_ads": MIN_ROLE_ADS,
                              "min_group_ads": MIN_GROUP_ADS, "min_joint": MIN_JOINT, "tail_ratio": TAIL_RATIO,
                              "tail_min_requirements": TAIL_MIN_REQUIREMENTS, "tail_exempt": list(TAIL_EXEMPT),
                              "category_floors": {c: floors[c] for c in categories.ORDER if c in floors}}},
-        "families": [{"family": FAMILY, "ads": total}],
+        "family": family[0],
+        "families": families or [{"family": family[1], "key": family[0], "ads": total,
+                                  "companies_named": named}],
         # the explorer's browsing window groups by these, in this order (`categories.py`)
         "categories": [c for c in categories.ORDER if any(r["category"] == c for r in reqs)],
         "requirements": [{"id": r["id"], "name": r["name"], "category": r["category"], "ads": r["ads"],
@@ -630,11 +738,37 @@ def aggregate(rows: list[dict], categorise, source: dict, _named_once: bool = Fa
     return index, reqs
 
 
-def what(n_export: int, n_runs: int, jobs: int) -> str:
-    """The index's one-line description of where the adverts come from."""
-    w = "Software and data job adverts, European export of August 2026"
+def what(n_export: int, n_runs: int, jobs: int, family: str = DEFAULT_FAMILY,
+         present: list[str] | None = None) -> str:
+    """The index's one-line description of where the adverts come from.
+
+    ``family`` is a key of FAMILIES or ALL; ``present`` the families of the
+    joint view, in order (all of FAMILIES when not given)."""
+    if family == ALL:
+        keys = present or list(FAMILIES)
+        months = ", ".join(EXPORT_OF[k].removeprefix("European export of ") for k in keys)
+        w = f"{', and '.join(FAMILIES[k] for k in keys)} job adverts, European exports of {months}"
+    else:
+        w = f"{FAMILIES[family]} job adverts, {EXPORT_OF[family]}"
     return w + (f", and {n_runs:,} adverts from {jobs} API run{'s' if jobs != 1 else ''} that passed "
                 f"their check" if n_runs else "")
+
+
+def views(rows: list[dict]) -> list[tuple[str, str, list[dict]]]:
+    """(key, name, rows) of every view of the explorer: each family with adverts, in the
+    order of FAMILIES, and first all of them together when there is more than one.
+
+    The first view is the default one: what `/v1/explore` serves without a family."""
+    out = [(k, n, [r for r in rows if fam(r) == k]) for k, n in FAMILIES.items()]
+    out = [v for v in out if v[2]]
+    if len(out) > 1:
+        out.insert(0, (ALL, ALL_NAME, [r for r in rows if fam(r) in FAMILIES]))
+    return out
+
+
+def family_files(key: str) -> tuple[str, str]:
+    """Where one family's view is stored: its index and its requirements."""
+    return f"{FAMILY_DIR}{key}/index.json", f"{FAMILY_DIR}{key}/requirements.json"
 
 # ---------------------------------------------------------------- the store
 
@@ -659,7 +793,10 @@ def contribute(store, job: str, check_out: dict | None = None) -> dict:
         kept = sum(len(r["r"]) for r in rows)
         out.update(postings=len(rows), of_postings=len(results), requirements=kept,
                    dropped={k: dropped.get(k, 0) for k in DROPPED},
+                   families=dict(Counter(r["fam"] for r in rows)),
                    rules_version=(rows[0]["rv"] if rows else ""))
+        if dropped.get("unknown_family"):
+            out["unknown_family"] = dropped["unknown_family"]     # postings, not requirements
     write_json(store, f"{DECISIONS}{job}.json", out)
     return out
 
@@ -677,30 +814,51 @@ def rebuild(store, judge_url: str | None = None) -> dict:
             rows = _jsonl(store, f"{RUNS}{d['job']}.jsonl")
             run_rows_all += rows
             used.append(d["job"])
-    rows = in_europe(unique(base + run_rows_all))
-    n_runs = sum(1 for r in rows if r["src"] in used)
-    n_export = len(rows) - n_runs
+    rows = [r for r in in_europe(unique(base + run_rows_all)) if fam(r) in FAMILIES]
     asked = read_json(store, CATEGORIES) or {}
     n_asked = len(asked)
-    index, reqs = aggregate(rows, lambda names, spaces: categories.categorise(names, spaces, asked,
-                                                                              judge_url=judge_url,
-                                                                              prototypes=False),
-                            {"what": what(n_export, n_runs, len(used)),
-                             "from": {"export": n_export, "runs": n_runs, "run_jobs": len(used)}})
+    vs = views(rows)
+    if not vs:
+        raise ValueError("no European advert of a known family to count")
+    # the site's menu, the same in every view's index
+    menu = [{"family": name, "key": key, "ads": len(v),
+             "companies_named": round(sum(1 for r in v if r.get("c")) / len(v), 4)} for key, name, v in vs]
+    present = [key for key, _, _ in vs if key != ALL]
+    shown_views, default = [], None
+    for key, name, v in vs:
+        n_runs = sum(1 for r in v if r["src"] in used)
+        jobs = len({r["src"] for r in v if r["src"] in used})
+        index, reqs = aggregate(v, lambda names, spaces: categories.categorise(names, spaces, asked,
+                                                                                judge_url=judge_url,
+                                                                                prototypes=False),
+                                {"what": what(len(v) - n_runs, n_runs, jobs, key, present),
+                                 "from": {"export": len(v) - n_runs, "runs": n_runs, "run_jobs": jobs}},
+                                family=(key, name), families=menu)
+        index_json = json.dumps(index, ensure_ascii=False, separators=(",", ":"))
+        reqs_json = json.dumps({r["id"]: r for r in reqs}, ensure_ascii=False, separators=(",", ":"))
+        if default is None:                                     # the first view is the default one
+            default = (index, reqs)
+            store.write_text(REQUIREMENTS, reqs_json)
+            store.write_text(INDEX, index_json)
+        if key != ALL:
+            f_index, f_reqs = family_files(key)
+            store.write_text(f_reqs, reqs_json)
+            store.write_text(f_index, index_json)
+        shown_views.append({"family": key, "adverts": index["source"]["adverts"], "from": index["source"]["from"],
+                            "requirements": len(reqs)})
     if len(asked) > n_asked:
         write_json(store, CATEGORIES, asked)
-    store.write_text(REQUIREMENTS, json.dumps({r["id"]: r for r in reqs}, ensure_ascii=False,
-                                              separators=(",", ":")))
-    store.write_text(INDEX, json.dumps(index, ensure_ascii=False, separators=(",", ":")))
+    index, reqs = default
     previous = {r["id"] for r in (read_json(store, BUILT) or {}).get("shown", [])}
     built = {"built": index["generated"], "adverts": index["source"]["adverts"], "from": index["source"]["from"],
              "requirements": len(reqs), "new_requirements": sorted(r["name"] for r in reqs if previous and
                                                                    r["id"] not in previous),
+             "families": shown_views,
              "shown": [{"id": r["id"], "ads": r["ads"]} for r in reqs],
              "decisions": [{k: d.get(k) for k in ("job", "decided", "contributed", "why", "postings", "of_postings",
                                                   "requirements", "dropped", "rules_version")} for d in decisions]}
     write_json(store, BUILT, built)
-    return {k: built[k] for k in ("built", "adverts", "from", "requirements", "new_requirements")}
+    return {k: built[k] for k in ("built", "adverts", "from", "requirements", "new_requirements", "families")}
 
 
 def pending(store) -> list[str]:
@@ -725,14 +883,22 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--batch", default=str(Path(__file__).resolve().parent.parent / "New project" / "output"))
     ap.add_argument("--export", default=str(Path(__file__).resolve().parent.parent / "wetransfer_karimi-jobs_2026-08-25_1346"
                                             / "software_data_europe.json"))
+    ap.add_argument("--source", action="append", default=[], nargs=3, metavar=("FAMILY", "BATCH", "EXPORT"),
+                    help="with --base, one more family's adverts (repeatable): its key, the batch "
+                         "folder of its atoms, its export file")
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--contribute", metavar="JOB")
     a = ap.parse_args(argv)
     if a.base:
+        # the software adverts from --batch/--export, then each --source in turn
         rows, dropped = base_rows(a.batch, a.export)
+        for key, batch, export in a.source:
+            more, why = base_rows(batch, export, key)
+            rows += more
+            dropped.update(why)
         Path(a.base).write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
         print(json.dumps({"adverts": len(rows), "requirements": sum(len(r["r"]) for r in rows),
-                          "dropped": dict(dropped)}))
+                          "families": dict(Counter(r["fam"] for r in rows)), "dropped": dict(dropped)}))
         return
     store = open_store()
     if a.contribute:

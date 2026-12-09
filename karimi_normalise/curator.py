@@ -181,7 +181,7 @@ def resolve(store, job: str, judge_url: str | None) -> dict:
         groups = [tester.group("requirement", a, b) for a, b in zip(d.a, d.b)]
         d = d.assign(id=[f"c{i}" for i in range(len(d))], question=check.QUESTION["group"],
                      group=["narrower_broader" if g == "different_names" else g for g in groups])
-        judged = d.merge(tester.ask(judge_url, check.JUDGE_NAME, check.JUDGE_PROMPT, d)
+        judged = d.merge(tester.ask(judge_url, check.JUDGE_NAME, check.JUDGE_PROMPT, d, reasons="different")
                          [["id", "judge_same", "text"]], on="id")
         verdicts = [None if pd.isna(x) else bool(x) for x in judged.judge_same]
         text = [str(t)[:200] for t in judged.text]

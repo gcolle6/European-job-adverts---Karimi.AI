@@ -1,26 +1,57 @@
 #!/usr/bin/env sh
-# Send batch N of the new postings to the API, as an outside caller would, and
-# wait for its result and its check. About an hour: ten minutes of run, the rest
-# is the check (the judge on Cloud Run).
+# Send batch N of the strategy and consulting adverts to the API, as an outside
+# caller would, and wait for its result and its check.
 #
-#   sh deploy/send_batch.sh 14            # postings 13000-13999 of the export
-#   sh deploy/send_batch.sh 14 0.4.16     # and stop if the API is not on rules 0.4.16
+#   sh deploy/send_batch.sh base         # the dictionary's base: 8,595 postings, no check, no explorer
+#   sh deploy/send_batch.sh 1            # the 1,000 postings after the dictionary's base
+#   sh deploy/send_batch.sh 1 0.4.21     # and stop if the API is not on rules 0.4.21
 #
-# Batch N is the N-th thousand of software_data_missing_from_ids_used.json, drawn with
-# the same seed every time, so a batch is the same postings whoever sends it. The
-# result lands in New project/output/new_postings/batch_NN/; the job id is in its
-# client_log.jsonl. The key is read from Secret Manager into the environment only:
-# never printed, never on a command line.
+# From 2026-12-09 only strategy and consulting adverts are sent (the user). One
+# fixed order of europe_strategy_consulting_jobs.json (seed 20261209, the
+# postings that have a must_have: 12,892): its first BASE postings built the
+# dictionary and count in the explorer as the export does; the batches follow
+# them, so no batch posting was seen by the dictionary. Batch 1 is 1,000, to
+# learn from; batch 2 is the rest, one large batch (the check costs the same
+# whatever the batch size). The order is made in one place, `order` in
+# New project/external_job.py, for this script and for the dictionary's base.
+#
+# The result lands in New project/output/strategy_postings/batch_NN/; the job id
+# is in its client_log.jsonl. The key is read from Secret Manager into the
+# environment only: never printed, never on a command line.
+#
+# The software batches 1-17 (2026-11-15 to 2026-12-05) were drawn the same way
+# from software_data_missing_from_ids_used.json, seed 20261115, 1,000 each; they
+# are in New project/output/new_postings/ and are not sent again.
+#
+# `base` sends the base itself (2026-12-09): the same code on Cloud Run's four
+# tasks, ~25 minutes, where this machine took hours. A base job is processed and
+# nothing else (`api.JobOptions.base`); the client refuses an API that does not
+# know it. Its results are what extend_dictionary.py extends 0.4.9 with.
 set -eu
-N="${1:?batch number, e.g. 14}"
+N="${1:?batch number, 1 or 2, or base}"
 RULES="${2:-}"
 PROJECT_ID="${PROJECT_ID:-karimi-normalise-2026}"
 URL="https://karimi-api-166523545713.europe-west1.run.app"
 SDK="${CLOUDSDK_ROOT:-/c/Users/giaco/AppData/Local/Google/Cloud SDK/google-cloud-sdk}"
 PY="${KARIMI_PYTHON:-C:/Users/giaco/AppData/Local/Programs/Python/Python311/python.exe}"
+EXPORT=europe_strategy_consulting_jobs.json
+SEED=20261209
+BASE=8595            # two thirds of 12,892 (the user, 2026-12-09)
+FLAGS=""
+case "$N" in
+    base) OFFSET=0;                 SIZE=$BASE; FLAGS="--base" ;;
+    1) OFFSET=$BASE;                SIZE=1000 ;;
+    2) OFFSET=$((BASE + 1000));     SIZE=3297 ;;
+    *) echo "batch $N: only base, 1 and 2 are planned (4,297 postings after the base)"; exit 1 ;;
+esac
 cd "$(dirname "$0")/.."
-OUT="New project/output/new_postings/batch_$(printf %02d "$N")"
+if [ "$N" = base ]; then
+    OUT="New project/output/strategy/base_job"
+else
+    OUT="New project/output/strategy_postings/batch_$(printf %02d "$N")"
+fi
 [ ! -e "$OUT/results.jsonl" ] || { echo "$OUT already has results: batch $N was sent"; exit 1; }
+[ -f "$EXPORT" ] || { echo "$EXPORT is missing: it is copied from the VentuReka folder, never moved"; exit 1; }
 
 H=$(curl -sf -m 120 "$URL/health") || { echo "the API does not answer"; exit 1; }
 echo "API: $H"
@@ -33,6 +64,6 @@ KARIMI_API_KEY="$("$SDK/platform/bundledpython/python.exe" "$SDK/lib/gcloud.py" 
 [ -n "$KARIMI_API_KEY" ] || { echo "no key from Secret Manager: gcloud auth login?"; exit 1; }
 export KARIMI_API_KEY
 
-PYTHONIOENCODING=utf-8 "$PY" "New project/external_job.py" software_data_missing_from_ids_used.json "$OUT" \
-    --n 1000 --seed 20261115 --offset $(( (N - 1) * 1000 ))
+PYTHONIOENCODING=utf-8 "$PY" "New project/external_job.py" "$EXPORT" "$OUT" \
+    --n "$SIZE" --seed "$SEED" --offset "$OFFSET" --family strategy-and-consulting $FLAGS
 tail -1 "$OUT/client_log.jsonl"

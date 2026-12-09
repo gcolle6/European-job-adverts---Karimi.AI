@@ -4,7 +4,11 @@
 #       --substitutions=_DICT_VERSION=0.1.0,_TAG=0.1.0
 #
 # The model is refused unless it is the very file the judge was calibrated as.
-# Compiling llama.cpp takes ~10 minutes.
+#
+# Two images since 2026-12-09: the base (llama.cpp compiled, ~10 minutes, the
+# libraries and the judge's 2.5 GB model, deploy/Dockerfile.check-base), built only
+# when its tag is not in the registry, and the check proper on top of it. The model
+# is downloaded only to build a base.
 
 substitutions:
   _REGION: europe-west1
@@ -22,24 +26,59 @@ options:
   machineType: E2_HIGHCPU_8
 
 steps:
-  - id: model
-    name: gcr.io/cloud-builders/curl
-    entrypoint: sh
-    args:
-      - -c
-      - |
-        mkdir -p model \
-        && curl -fsSL --retry 5 -o model/judge.gguf "${_MODEL_URL}" \
-        && echo "${_MODEL_SHA256}  model/judge.gguf" | sha256sum -c -
-
   - id: reference
     name: gcr.io/cloud-builders/gsutil
     args: ["cp", "gs://${PROJECT_ID}-dictionaries/${_DICT_VERSION}/judge_reference.json", "judge_reference.json"]
 
+  - id: base
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    # the check's base: from the registry if it is there; else the next two steps make it
+    args:
+      - -c
+      - |
+        set -eu
+        base="${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/karimi-check-base:$$(sh deploy/base_tag.sh check ${_MODEL_SHA256})"
+        echo "$$base" > base_image
+        if docker pull "$$base" > /dev/null 2>&1; then
+          echo "base reused: $$base"
+        else
+          echo "base to build: $$base"
+          touch need_base
+        fi
+
+  - id: model
+    name: gcr.io/cloud-builders/curl
+    entrypoint: sh
+    # only for a new base: the calibrated file, refused if its sha256 differs
+    args:
+      - -c
+      - |
+        [ -f need_base ] || exit 0
+        mkdir -p model \
+        && curl -fsSL --retry 5 -o model/judge.gguf "${_MODEL_URL}" \
+        && echo "${_MODEL_SHA256}  model/judge.gguf" | sha256sum -c -
+
+  - id: base-build
+    name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -eu
+        [ -f need_base ] || exit 0
+        docker build -f deploy/Dockerfile.check-base -t "$$(cat base_image)" .
+        docker push "$$(cat base_image)"
+
   - id: image
     name: gcr.io/cloud-builders/docker
-    args: ["build", "-f", "deploy/Dockerfile.check",
-           "-t", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/karimi-check:${_TAG}", "."]
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -eu
+        docker build -f deploy/Dockerfile.check --build-arg "BASE=$$(cat base_image)" \
+          -t "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/karimi-check:${_TAG}" .
 
 images:
   - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/karimi-check:${_TAG}"

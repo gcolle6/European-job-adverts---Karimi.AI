@@ -18,6 +18,17 @@ Chunks keep memory flat and make progress visible. The result is the same as
 one `process` call over everything: translation is cached per item within the
 job, and the report is rebuilt from all postings at the end.
 
+**Several tasks** (2026-12-09, the user: less time per batch). When the Cloud
+Run Job runs as N tasks, every task reads the same input and processes every
+N-th chunk, writing each to `<id>/parts/<chunk>.jsonl`. A task that ends
+looks whether every chunk is there; the first to see them all (the bucket
+lets one task create `parts/finisher`, `store.create_once`) joins them in
+order into `results.jsonl` and writes what one task writes: the report from
+all postings, the tables, the curator's detections, `done`, the check. So
+the files are the same files, in about a quarter of the time at four tasks.
+A task that dies leaves its chunks missing: nobody finishes, and the sweep
+finds the execution failed, as it finds a single task killed.
+
 The log says how many and how long, never what: one `karimi_timing` line per
 chunk (postings, items, seconds), no requirement text.
 """
@@ -25,6 +36,7 @@ chunk (postings, items, seconds), no requirement text.
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
 import sys
@@ -32,10 +44,13 @@ import time
 
 from . import Dictionary, check, curator, exports, process
 from .metrics import run_report
+from .requirements import Requirement
 from .store import jf, now, open_store, read_json, write_json
+from .titles import Title
 from .versions import RULES_VERSION
 
 CHUNK = 500
+PARTS = "parts/"
 
 
 def _status(store, job: str, **change) -> dict:
@@ -45,7 +60,20 @@ def _status(store, job: str, **change) -> dict:
     return s
 
 
-def run(job: str, store=None, dictionary=None) -> dict:
+def _line(p: dict) -> dict:
+    """One posting of `process`'s output as `results.jsonl` holds it."""
+    return {"id": p["id"], "requirements": [r.to_dict() for r in p["requirements"]],
+            "title": p["title"].to_dict() if p["title"] else None}
+
+
+def _part(job: str, chunk: int) -> str:
+    return jf(job, f"{PARTS}{chunk:05d}.jsonl")
+
+
+def run(job: str, store=None, dictionary=None, task: int | None = None, tasks: int | None = None) -> dict:
+    """The run. ``task`` and ``tasks`` default to the Cloud Run task (`check.task_slot`)."""
+    if task is None or tasks is None:
+        task, tasks = check.task_slot()
     store = store or open_store()
     s = read_json(store, jf(job, "status.json")) or {}
     try:
@@ -53,17 +81,19 @@ def run(job: str, store=None, dictionary=None) -> dict:
         curator.attach(d, store)          # the spellings the curator agent resolved so far
         with store.open_read(jf(job, "input.jsonl")) as f:
             postings = [json.loads(line) for line in f if line.strip()]
-        _status(store, job, state="running", started=now(), postings_total=len(postings), postings_done=0,
-                rules_version=RULES_VERSION, dict_version=d.version)
-        check._log("INFO", event="karimi_job_start", job=job, postings=len(postings))
+        if task == 0:
+            _status(store, job, state="running", started=now(), postings_total=len(postings), postings_done=0,
+                    rules_version=RULES_VERSION, dict_version=d.version, tasks=tasks)
+        check._log("INFO", event="karimi_job_start", job=job, postings=len(postings), task=task, tasks=tasks)
+        if tasks > 1:
+            return _run_share(job, store, d, postings, s, task, tasks)
         runs, titles, results, t0 = [], [], [], time.time()
         with store.open_write(jf(job, "results.jsonl")) as out:
             for i in range(0, len(postings), CHUNK):
                 t1 = time.time()
                 part = process(postings[i:i + CHUNK], d, translate=s.get("translate", True))
                 for p in part["postings"]:
-                    line = {"id": p["id"], "requirements": [r.to_dict() for r in p["requirements"]],
-                            "title": p["title"].to_dict() if p["title"] else None}
+                    line = _line(p)
                     out.write(json.dumps(line, ensure_ascii=False) + "\n")
                     results.append(line)
                     runs.append(p["requirements"])
@@ -73,27 +103,71 @@ def run(job: str, store=None, dictionary=None) -> dict:
                 check._log("INFO", event="karimi_timing", job=job, postings=done - i,
                            items=sum(len(p.get("must_have") or []) for p in postings[i:done]),
                            seconds=round(time.time() - t1, 1), done=done, total=len(postings))
-        write_json(store, jf(job, "report.json"), run_report(runs, titles, d))
-        req_csv, post_csv = exports.tables(postings, results)
-        store.write_text(jf(job, "requirements.csv"), req_csv)
-        store.write_text(jf(job, "postings.csv"), post_csv)
-        curator.save_detected(store, job, curator.detect(results, d, job))
-        out = _status(store, job, state="done", finished=now(), seconds=round(time.time() - t0, 1))
-        check._log("INFO", event="karimi_job_done", job=job, postings=len(postings),
-                   requirements=sum(len(r) for r in runs), seconds=out["seconds"])
-        after(job, store)
-        return out
+        return _finish(job, store, d, postings, results, runs, titles, round(time.time() - t0, 1))
     except Exception as e:  # the status must say it failed, or the caller waits for ever
         _status(store, job, state="failed", finished=now(), error=f"{type(e).__name__}: {e}")
-        check._log("ERROR", event="karimi_job_failed", job=job, error=type(e).__name__)
+        check._log("ERROR", event="karimi_job_failed", job=job, error=type(e).__name__, task=task)
         after(job, store)
         raise
+
+
+def _run_share(job: str, store, d, postings: list[dict], s: dict, task: int, tasks: int) -> dict:
+    """One task's chunks, then the end of the run if this task is the one that sees every chunk done."""
+    starts = list(range(0, len(postings), CHUNK))
+    for c, i in enumerate(starts):
+        if c % tasks != task or store.exists(_part(job, c)):
+            continue
+        t1 = time.time()
+        part = process(postings[i:i + CHUNK], d, translate=s.get("translate", True))
+        store.write_text(_part(job, c), "".join(json.dumps(_line(p), ensure_ascii=False) + "\n"
+                                                for p in part["postings"]))
+        # progress from the chunks written, whoever wrote them: no task's count is lost
+        done = sum(min(CHUNK, len(postings) - j) for k, j in enumerate(starts) if store.exists(_part(job, k)))
+        _status(store, job, postings_done=done)
+        end = min(i + CHUNK, len(postings))
+        check._log("INFO", event="karimi_timing", job=job, postings=end - i,
+                   items=sum(len(p.get("must_have") or []) for p in postings[i:end]),
+                   seconds=round(time.time() - t1, 1), done=done, total=len(postings), task=task)
+    if not all(store.exists(_part(job, c)) for c in range(len(starts))):
+        return {"job": job, "task": task, "state": "share_done"}      # a later task finishes the run
+    if not store.create_once(jf(job, f"{PARTS}finisher"), str(task)):
+        return {"job": job, "task": task, "state": "share_done"}      # another task saw it first
+    results = []
+    for c in range(len(starts)):
+        results += [json.loads(x) for x in (store.read_text(_part(job, c)) or "").splitlines() if x.strip()]
+    store.write_text(jf(job, "results.jsonl"), "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results))
+    runs = [[Requirement(**r) for r in res.get("requirements") or []] for res in results]
+    titles = [Title(**res["title"]) for res in results if res.get("title")]
+    started = (read_json(store, jf(job, "status.json")) or {}).get("started")
+    seconds = round((dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(started)).total_seconds(), 1) \
+        if started else None
+    return _finish(job, store, d, postings, results, runs, titles, seconds)
+
+
+def _finish(job: str, store, d, postings, results, runs, titles, seconds) -> dict:
+    """What every run writes at its end, from all its postings: report, tables, detections, done, check."""
+    write_json(store, jf(job, "report.json"), run_report(runs, titles, d))
+    req_csv, post_csv = exports.tables(postings, results)
+    store.write_text(jf(job, "requirements.csv"), req_csv)
+    store.write_text(jf(job, "postings.csv"), post_csv)
+    curator.save_detected(store, job, curator.detect(results, d, job))
+    out = _status(store, job, state="done", finished=now(), seconds=seconds)
+    check._log("INFO", event="karimi_job_done", job=job, postings=len(postings),
+               requirements=sum(len(r) for r in runs), seconds=out["seconds"])
+    after(job, store)
+    return out
 
 
 def after(job: str, store) -> None:
     """The check (`check.py`). With `KARIMI_RUN_CHECK` set it is its own Cloud Run
     Job, which carries the judge; otherwise it runs here, with the judge only if
-    `KARIMI_JUDGE_URL` points at one. A check that fails never fails the run."""
+    `KARIMI_JUDGE_URL` points at one. A check that fails never fails the run.
+
+    A base job (`base`, the postings a dictionary is built from) has none: it is
+    not a run, and its adverts reach the explorer with the dictionary."""
+    if (read_json(store, jf(job, "status.json")) or {}).get("base"):
+        check._log("INFO", event="karimi_base_job_done", job=job)
+        return
     try:
         name = os.environ.get("KARIMI_RUN_CHECK")
         if name:

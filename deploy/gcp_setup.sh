@@ -136,9 +136,12 @@ case "${1:?which step: 1-20}" in
         --gcs-source-staging-dir="${BUILD}/source" \
         --substitutions="_REGION=${REGION},_DICT_VERSION=${DICT_VERSION},_TAG=${DICT_VERSION}"
     ;;
-14) # the check job (judge inside), the sweep job, and the batch job told to start the check
+14) # the check job (judge inside), the sweep job, and the batch job told to start the check.
+    #   Four tasks since 2026-12-09: each starts its own judge and asks a quarter of the
+    #   questions; task 0 gathers the answers and checks (check.py, "the judge on several tasks").
     gcloud run jobs deploy karimi-check --image="$CHECK_IMAGE" --region="$REGION" \
         --service-account="$JOB_SA" --cpu=4 --memory=8Gi --task-timeout=1h --max-retries=0 \
+        --tasks="${CHECK_TASKS:-4}" --parallelism="${CHECK_TASKS:-4}" \
         --set-env-vars="KARIMI_STORE=${JOBS}"
     gcloud run jobs deploy karimi-sweep --image="$CHECK_IMAGE" --region="$REGION" \
         --service-account="$JOB_SA" --cpu=1 --memory=1Gi --task-timeout=10m --max-retries=0 \
@@ -225,9 +228,11 @@ case "${1:?which step: 1-20}" in
     gcloud builds submit --region="$REGION" --config=deploy/cloudbuild.yaml \
         --gcs-source-staging-dir="${BUILD}/source" \
         --substitutions="_REGION=${REGION},_DICT_VERSION=${DICT_VERSION},_TAG=${DICT_VERSION}"
-    gcloud run jobs update karimi-check --image="$CHECK_IMAGE" --region="$REGION"
+    gcloud run jobs update karimi-check --image="$CHECK_IMAGE" --region="$REGION" \
+        --tasks="${CHECK_TASKS:-4}" --parallelism="${CHECK_TASKS:-4}"
     gcloud run jobs update karimi-sweep --image="$CHECK_IMAGE" --region="$REGION"
     gcloud run services update karimi-api --image="$IMAGE" --region="$REGION"
-    gcloud run jobs update karimi-batch --image="$IMAGE" --region="$REGION"
+    gcloud run jobs update karimi-batch --image="$IMAGE" --region="$REGION" \
+        --tasks="${BATCH_TASKS:-4}" --parallelism="${BATCH_TASKS:-4}"
     ;;
 esac

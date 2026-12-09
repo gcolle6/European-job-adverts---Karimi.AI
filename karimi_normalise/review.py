@@ -12,10 +12,13 @@ reviews a random sample of a run on the Metrics page, signed in (`api.py`,
   (`sample.json`), with what each agent said of each item, which the reviewer
   never sees: a label given knowing the agents' verdict would measure them
   against themselves;
-* **the label**: each item correct or incorrect, as a whole (the split, the
-  keys, the translation), with an optional note. At least MIN_LABELS before it
-  can be sent; sent again with more, the latest replaces it, and every
-  submission is kept;
+* **the label**: each item correct, acceptable or incorrect, as a whole (the
+  split, the keys, the translation), with an optional note. At least
+  MIN_LABELS before it can be sent; sent again with more, the latest replaces
+  it, and every submission is kept. `acceptable` since 2026-12-09 (the user,
+  three votes from the first strategy batch): not wrong, not as a person would
+  write it either; it counts as not wrong, is counted apart, and no rule is
+  written for it, only for the incorrect;
 * **the measure**: the share of items wrong with its 95% interval (Wilson),
   and each agent against it: how many of the inspector's flagged items were
   wrong (precision) and how many wrong items it flagged (recall); the check's
@@ -37,7 +40,7 @@ from .store import jf, now, read_json, write_json
 
 SIZE = 100
 MIN_LABELS = 50
-VERDICTS = ("correct", "incorrect")
+VERDICTS = ("correct", "acceptable", "incorrect")
 
 
 def _sample_path(job: str) -> str:
@@ -103,7 +106,7 @@ def submit(store, job: str, labels: list[dict], by: str) -> dict:
     for lab in labels:
         n, verdict = lab.get("n"), lab.get("verdict")
         if n not in items or verdict not in VERDICTS or n in seen:
-            raise ValueError(f"label {lab!r}: an item of the sample, once, correct or incorrect")
+            raise ValueError(f"label {lab!r}: an item of the sample, once, correct, acceptable or incorrect")
         seen.add(n)
         clean.append({"n": n, "verdict": verdict, "note": str(lab.get("note") or "")[:1000]})
     if len(clean) < min(MIN_LABELS, len(items)):
@@ -137,6 +140,7 @@ def score(store, job: str) -> dict | None:
     items = {it["n"]: it for it in sample(store, job)}
     labs = [lab for lab in last["labels"] if lab["n"] in items]
     wrong = {lab["n"] for lab in labs if lab["verdict"] == "incorrect"}
+    fair = {lab["n"] for lab in labs if lab["verdict"] == "acceptable"}
     done = {lab["n"] for lab in labs}
     flagged = {n for n in done if items[n]["inspector"]}
     prefix = next((k for k in range(len(items) + 1) if k not in done), len(items))
@@ -147,6 +151,7 @@ def score(store, job: str) -> dict | None:
         "in_order": prefix == len(labs),
         "incorrect": len(wrong), "share_incorrect": _rate(len(wrong), len(labs)),
         "ci95": wilson(len(wrong), len(labs)),
+        "acceptable": len(fair), "share_acceptable": _rate(len(fair), len(labs)),
         "inspector": {"flagged": len(flagged), "flagged_incorrect": len(flagged & wrong),
                       "precision": _rate(len(flagged & wrong), len(flagged)),
                       "recall": _rate(len(flagged & wrong), len(wrong))},
@@ -160,9 +165,10 @@ def summary(store, jobs: list[str]) -> dict:
     reviews = [s for s in (score(store, j) for j in jobs if store.exists(_labels_path(j))) if s]
     lab = sum(r["labelled"] for r in reviews)
     wrong = sum(r["incorrect"] for r in reviews)
+    fair = sum(r.get("acceptable", 0) for r in reviews)
     fl = sum(r["inspector"]["flagged"] for r in reviews)
     tp = sum(r["inspector"]["flagged_incorrect"] for r in reviews)
-    return {"size": SIZE, "min_labels": MIN_LABELS, "reviews": reviews[::-1],
+    return {"size": SIZE, "min_labels": MIN_LABELS, "verdicts": list(VERDICTS), "reviews": reviews[::-1],
             "pooled": {"labelled": lab, "incorrect": wrong, "share_incorrect": _rate(wrong, lab),
-                       "ci95": wilson(wrong, lab),
+                       "ci95": wilson(wrong, lab), "acceptable": fair, "share_acceptable": _rate(fair, lab),
                        "inspector_precision": _rate(tp, fl), "inspector_recall": _rate(tp, wrong)}}

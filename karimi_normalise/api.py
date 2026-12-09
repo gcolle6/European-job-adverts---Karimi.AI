@@ -74,6 +74,8 @@ FILES = ("results.jsonl", "report.json", "status.json", "check.json", "requireme
 OPEN = ("/health", "/docs", "/openapi.json", "/redoc", "/v1/metrics", "/v1/explore", "/try_api.py", "/API.md",
         "/v1/admin")
 EXPLORE_EVERY = 60             # seconds: a rebuilt explorer reaches the site within a minute
+# Since 2026-12-09: role families in the explorer, base jobs, runs and checks on several tasks
+FEATURES = ["families", "base_jobs", "tasks"]
 _JOB_ID = re.compile(r"^[0-9a-f]{16}$")
 
 app = FastAPI(title="karimi-normalise", version=RULES_VERSION,
@@ -119,6 +121,11 @@ class JobOptions(BaseModel):
     # better (2026-11-19, every four batches): the site shows it on the
     # original's row, never as a run of its own.
     retest_of: str | None = None
+    # Postings a dictionary will be built from (2026-12-09: the strategy base,
+    # placed by the dictionary it extends): processed like any job, on every
+    # task, and nothing else. No check, no explorer, not a run on the site:
+    # the adverts reach the explorer as the export's do, with the dictionary.
+    base: bool = False
 
 # ---------------------------------------------------------------- access and logging
 
@@ -153,7 +160,10 @@ def health() -> dict:
     return {"rules_version": RULES_VERSION, "dict_version": _fresh_dictionary().version if _dict else "",
             "jobs": "cloud-run" if os.environ.get("KARIMI_RUN_JOB") else "local",
             "check": "cloud-run" if os.environ.get("KARIMI_RUN_CHECK") else "local",
-            "access": "api-key" if os.environ.get("KARIMI_API_KEY") else "open"}
+            "access": "api-key" if os.environ.get("KARIMI_API_KEY") else "open",
+            # what this code knows besides its rules, for a caller that must not send to one that does
+            # not (2026-12-09: an API without `base` would take a dictionary's base for a run)
+            "features": FEATURES}
 
 
 @app.get("/quality")
@@ -184,16 +194,32 @@ def metrics() -> dict:
 
 
 _explore: dict = {"read": 0.0, "index": None, "requirements": {}}
+_explore_family: dict[str, dict] = {}
+_FAMILY_RE = re.compile(r"[a-z0-9-]{1,40}")
 
 
-def _explorer() -> dict:
-    """The explorer as the last check built it (`explore.rebuild`), re-read at most every EXPLORE_EVERY."""
-    if time.time() - _explore["read"] > EXPLORE_EVERY:
-        index = read_json(_store, explore.INDEX)
+def _explorer(family: str | None = None) -> dict:
+    """The explorer as the last check built it (`explore.rebuild`), re-read at most every EXPLORE_EVERY.
+
+    No family, or `all`: the default view (all families together when there is
+    more than one, `explore.views`). A family key: that family alone."""
+    if not family or family == explore.ALL:
+        if time.time() - _explore["read"] > EXPLORE_EVERY:
+            index = read_json(_store, explore.INDEX)
+            if index is not None:
+                _explore.update(index=index, requirements=read_json(_store, explore.REQUIREMENTS) or {})
+            _explore["read"] = time.time()
+        return _explore
+    if not _FAMILY_RE.fullmatch(family):
+        raise HTTPException(400, "family: a key such as `strategy-and-consulting`")
+    e = _explore_family.setdefault(family, {"read": 0.0, "index": None, "requirements": {}})
+    if time.time() - e["read"] > EXPLORE_EVERY:
+        f_index, f_reqs = explore.family_files(family)
+        index = read_json(_store, f_index)
         if index is not None:
-            _explore.update(index=index, requirements=read_json(_store, explore.REQUIREMENTS) or {})
-        _explore["read"] = time.time()
-    return _explore
+            e.update(index=index, requirements=read_json(_store, f_reqs) or {})
+        e["read"] = time.time()
+    return e
 
 
 # ---------------------------------------------------------------- the person who decides
@@ -278,7 +304,7 @@ def admin_decide(d: Decision, request: Request) -> dict:
 
 class Label(BaseModel):
     n: int
-    verdict: str = Field(..., pattern="^(correct|incorrect)$")
+    verdict: str = Field(..., pattern="^(correct|acceptable|incorrect)$")    # three votes since 2026-12-09
     note: str = ""
 
 
@@ -340,18 +366,21 @@ def admin_review_submit(job: str, body: Review, request: Request) -> dict:
 
 
 @app.get("/v1/explore")
-def explore_index() -> dict:
-    """The explorer's index: every requirement shown, with its count of adverts. No text of an advert."""
-    e = _explorer()
+def explore_index(family: str | None = None) -> dict:
+    """The explorer's index: every requirement shown, with its count of adverts. No text of an advert.
+
+    `?family=<key>` for one role family (the keys are in `families`); without it, all together."""
+    e = _explorer(family)
     if e["index"] is None:
-        raise HTTPException(404, "the explorer has not been built yet")
+        raise HTTPException(404, f"no family {family!r} in the explorer" if family and family != explore.ALL
+                            else "the explorer has not been built yet")
     return e["index"]
 
 
 @app.get("/v1/explore/req/{rid}")
-def explore_requirement(rid: str) -> dict:
+def explore_requirement(rid: str, family: str | None = None) -> dict:
     """One requirement's five charts: roles, seniority, how it is asked, countries, what comes with it."""
-    r = _explorer()["requirements"].get(rid)
+    r = _explorer(family)["requirements"].get(rid)
     if r is None:
         raise HTTPException(404, f"no requirement {rid!r} in the explorer")
     return r
@@ -458,6 +487,10 @@ def create_job(opts: JobOptions, request: Request) -> dict:
     status = {"job": job, "source": "job", "state": "created", "created": now(), "translate": opts.translate}
     if opts.retest_of:
         status["retest_of"] = opts.retest_of
+    if opts.base:
+        if opts.retest_of:
+            raise HTTPException(400, "base and retest_of: one or the other")
+        status["base"] = True
     write_json(_store, jf(job, "status.json"), status)
     return {"job": job, "state": "created", "upload": _store.upload_url(jf(job, "input.jsonl"), _base(request))}
 

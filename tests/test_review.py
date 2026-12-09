@@ -84,6 +84,25 @@ def test_the_agents_are_measured_against_the_person(tmp_path):
     assert lo < s["share_incorrect"] < hi and s["check_estimate"] == 0.031
 
 
+def test_acceptable_is_a_third_vote_not_an_error(tmp_path):
+    # three votes since 2026-12-09: acceptable is counted apart and is not wrong
+    store = LocalStore(tmp_path)
+    _run(store)
+    items = review.sample(store, JOB)
+    labels = _labels(items, 100)
+    for lab in labels[:3]:
+        lab["verdict"] = "acceptable"
+    labels[3]["verdict"] = "incorrect"
+    s = review.submit(store, JOB, labels, "lead")
+    wrong = sum(lab["verdict"] == "incorrect" for lab in labels)
+    assert s["acceptable"] == 3 and s["share_acceptable"] == 0.03
+    assert s["incorrect"] == wrong and s["share_incorrect"] == round(wrong / 100, 4)
+    with pytest.raises(ValueError):
+        review.submit(store, JOB, [{**lab, "verdict": "so-so"} for lab in labels], "lead")
+    pooled = review.summary(store, [JOB])["pooled"]
+    assert pooled["acceptable"] == 3 and review.summary(store, [JOB])["verdicts"] == list(review.VERDICTS)
+
+
 def test_skipping_items_is_said(tmp_path):
     store = LocalStore(tmp_path)
     _run(store)

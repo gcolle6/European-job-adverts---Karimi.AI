@@ -14,11 +14,11 @@ Tutti i comandi si lanciano da Git Bash nella cartella del progetto, salvo dove
 | Libreria | ovunque | `process()`: traduce, spezza, normalizza, cerca nel dizionario | `karimi_normalise/` |
 | Dizionario | bucket `…-dictionaries` | gruppi e topic congelati, una versione non si tocca più | `karimi_normalise/freeze.py` |
 | API | Cloud Run, servizio `karimi-api` | riceve i lotti, risponde a sito e chiamanti | `karimi_normalise/api.py` |
-| Lotto | Cloud Run, job `karimi-batch` | elabora i 1.000 annunci | `karimi_normalise/job.py` |
-| Controllo | Cloud Run, job `karimi-check` | Inspector, giudice, colore, aggiorna Explore | `karimi_normalise/check.py` |
+| Lotto | Cloud Run, job `karimi-batch`, 4 task | elabora gli annunci, ogni task un pezzo da 500 su quattro | `karimi_normalise/job.py` |
+| Controllo | Cloud Run, job `karimi-check`, 4 task | Inspector, giudice (ogni task un quarto delle domande), colore, aggiorna Explore | `karimi_normalise/check.py` |
 | Sweep | Cloud Run, job `karimi-sweep`, ogni giorno alle 06:00 | trova i job morti, recupera Explore | `check.sweep` |
 | File dei lotti | bucket `…-jobs` | `jobs/` si cancella dopo 30 giorni; `explore/` e `reviews/` restano | `deploy/lifecycle.json` |
-| Immagini | Artifact Registry `karimi` | `karimi:<diz>` per API e lotto, `karimi-check:<diz>` con il giudice | `deploy/Dockerfile*` |
+| Immagini | Artifact Registry `karimi` | `karimi:<diz>` per API e lotto, `karimi-check:<diz>` con il giudice; sotto, le basi `karimi-base` e `karimi-check-base` (librerie e modelli, fatte una volta) | `deploy/Dockerfile*` |
 | Chiave API | Secret Manager `karimi-api-key` | la legge solo il servizio | — |
 | Log | bucket di log `karimi-eu`, 30 giorni | tutto quello che i job scrivono | — |
 | Sito | Lovable | legge `/v1/metrics` e `/v1/explore` | repo `karimi-normalise-site` |
@@ -29,11 +29,17 @@ le altre regioni: la regione è scritta su ogni comando, e va sempre scritta.
 **Il viaggio di un lotto.**
 
 1. `external_job.py` crea un job (`POST /v1/jobs`), carica gli annunci, lo avvia.
-2. L'API lancia `karimi-batch`: circa 10 minuti, risultati nel bucket.
-3. Il lotto lancia `karimi-check`: il giudice parte dentro il job, poi Inspector,
-   stima degli errori e colore (verde <3%, giallo 3-6%, rosso >6%). Circa 50 minuti.
+   Ogni annuncio porta la sua famiglia (`family`): dal 09/12 `strategy-and-consulting`.
+2. L'API lancia `karimi-batch`, quattro task insieme: ognuno elabora un pezzo da 500
+   su quattro, l'ultimo che finisce unisce i risultati. Su una macchina erano 12 minuti
+   ogni 1.000 annunci (lotto 17); su quattro, stima, un quarto più l'avvio dei modelli.
+3. Il lotto lancia `karimi-check`, quattro task insieme: ognuno avvia il suo giudice e
+   fa un quarto delle domande; il task 0 raccoglie le risposte, poi Inspector, stima
+   degli errori e colore (verde <3%, giallo 3-6%, rosso >6%). Il giudice scrive il
+   motivo solo dove risponde DIFFERENT. Prima, su una macchina sola: 30-50 minuti.
 4. Se il controllo passa, gli annunci entrano in Explore (`explore.contribute`)
-   e Explore si ricostruisce. Il sito lo vede entro un minuto.
+   e Explore si ricostruisce: una vista per famiglia e una per tutte insieme.
+   Il sito lo vede entro un minuto.
 
 ## 2. Accessi e programmi sulla tua macchina
 
@@ -54,8 +60,9 @@ Le immagini Docker non si costruiscono qui: le costruisce Cloud Build in UE
 | Comando | Cosa fa | Cambia qualcosa? |
 |---|---|---|
 | `sh deploy/status.sh` | versioni online, revisione attiva, immagini dei job, ultime esecuzioni, errori delle ultime 24 ore | no |
-| `sh deploy/send_batch.sh 14` | manda il lotto 14 e aspetta risultato e controllo (~1 ora) | sì: un job in produzione |
-| `bash deploy/release_chain.sh 0.4.16 0.4.6` | costruisce e misura il dizionario nuovo, in locale (~40 min) | solo file locali |
+| `sh deploy/send_batch.sh 1` | manda il lotto strategy 1 (1.000 annunci; il 2 è il resto, 3.297) e aspetta risultato e controllo | sì: un job in produzione |
+| `bash deploy/release_chain.sh 0.4.16 0.4.6` | costruisce e misura il dizionario nuovo da zero, in locale (~40 min) | solo file locali |
+| `bash deploy/extend_chain.sh 0.5.0` | estende il dizionario 0.4.9 con la base strategy, in locale (~1,5 ore) | solo file locali |
 | `bash deploy/ship.sh 0.4.16 0.4.6 14` | catena + deploy + controllo versione + lotto, tutto di fila (~2 ore) | sì: tutto |
 | `python "New project/rule_diff.py" …` | ogni frase che una modifica delle regole cambia | no |
 
@@ -83,6 +90,25 @@ Le immagini Docker non si costruiscono qui: le costruisce Cloud Build in UE
 7. Il colore del lotto in `New project/output/new_postings/batch_NN/client_log.jsonl`.
 8. I dati di Explore rifatti dalla catena: commit e push nel repo del sito,
    poi Publish → Update su Lovable.
+
+### A2. Una famiglia nuova (strategy & consulting, dal 09/12)
+
+Il dizionario non si rifà da zero: si estende. Lo 0.4.9 resta tutto com'è, e si
+aggiunge solo quello che non sa collocare (`New project/extend_dictionary.py`).
+
+1. Il file dell'export nella cartella del progetto (copiato, mai spostato, da VentuReka).
+2. La base sul cloud: prima il codice nuovo online (passo 20 con il dizionario di adesso,
+   `DICT_VERSION=0.4.9`), poi `sh deploy/send_batch.sh base`: i primi 8.595 annunci
+   dell'ordine dei lotti (2/3), sui 4 task, senza controllo e senza Explore (~25 minuti).
+   Il client si rifiuta se l'API online non conosce i job base. In locale la stessa cosa
+   richiede ore quando il computer è occupato (09/12).
+3. Il codice committato, il giudice locale acceso, poi `bash deploy/extend_chain.sh 0.5.0`:
+   usa i risultati del job base e costruisce il dizionario. Gli annunci della base
+   entrano in Explore come l'export di agosto.
+4. Il deploy: il passo 20 con `DICT_VERSION=0.5.0`, poi la base di Explore nel bucket
+   (la vecchia salvata prima, gli ultimi due comandi della catena lo dicono).
+5. Il sito: commit e push del menu delle famiglie, poi Publish su Lovable.
+6. `sh deploy/send_batch.sh 1`: i 1.000 annunci dopo la base. Revisione, regole, poi il lotto 2.
 
 ### B. Quale passo di `gcp_setup.sh` usare
 
@@ -142,9 +168,12 @@ Il budget del progetto avvisa al 50%, 90% e 100% (passo 2 di `gcp_setup.sh`).
 Le cifre sono in Console → Fatturazione → Report, filtrate per servizio.
 Cosa costa, dal più al meno:
 
-* il controllo: 4 CPU per ~50 minuti a lotto;
-* le immagini: Cloud Build su `E2_HIGHCPU_8`, a ogni deploy;
-* il lotto: 4 CPU per ~10 minuti;
+* il controllo: 4 task da 4 CPU; prima era un task per 30-50 minuti, ora quattro per
+  circa un quarto del tempo, più un minuto ciascuno per avviare il giudice;
+* le immagini: Cloud Build su `E2_HIGHCPU_8`. Dal 09/12 le basi (librerie, modelli,
+  llama.cpp) si costruiscono solo quando cambiano; un deploy normale rifà solo codice
+  e dizionario. Prima: ~11 minuti l'immagine principale e ~9 quella del controllo, ogni volta;
+* il lotto: 4 task da 4 CPU, ognuno un quarto dei pezzi;
 * l'API: zero istanze quando nessuno la chiama (`--min-instances=0`). La prima
   chiamata dopo una pausa è lenta, ed è il motivo dei 120 secondi di attesa negli script.
 

@@ -175,3 +175,67 @@ def test_job_refuses_bad_input_and_unknown_ids(api):
     assert c.get("/v1/jobs/../../etc").status_code == 404
     assert c.get("/v1/jobs/0123456789abcdef").status_code == 404
     assert c.get(f"/v1/jobs/{job}/files/input.jsonl").status_code == 404  # only results leave
+
+
+def test_health_says_what_this_code_knows_and_a_base_job_is_marked(api):
+    mod, c = api
+    from karimi_normalise.store import jf, read_json
+
+    # the client refuses an API without these (external_job.send): an old one would ignore the fields
+    assert {"families", "base_jobs", "tasks"} <= set(c.get("/health").json()["features"])
+    job = c.post("/v1/jobs", json={"base": True}).json()["job"]
+    assert read_json(mod._store, jf(job, "status.json"))["base"] is True
+    plain = c.post("/v1/jobs", json={}).json()["job"]
+    assert "base" not in read_json(mod._store, jf(plain, "status.json"))
+
+
+def test_explore_serves_each_family_and_all_of_them_together(api):
+    mod, c = api
+    from karimi_normalise import explore
+
+    def row(i, topic, fam, company=""):
+        return {"k": explore.advert_key(f"{fam}-{i}"), "c": company, "t": explore.template_key([f"x {i}"]),
+                "fam": fam, "country": "France", "sen": "Senior", "role": "Consultant", "src": "export",
+                "rv": "0.4.20", "r": [[topic, topic, "", "experience", topic.title(), "", ""]]}
+
+    base = [row(i, "python", "software-and-data", f"c{i % 10}") for i in range(40)]
+    base += [row(i, "excel", "strategy-and-consulting") for i in range(40)]
+    mod._store.write_text(explore.BASE, "".join(json.dumps(r) + "\n" for r in base))
+    explore.rebuild(mod._store)
+    bare = TestClient(mod.app)                         # open, like the site reads it
+    ix = bare.get("/v1/explore").json()
+    assert ix["family"] == "all" and [f["key"] for f in ix["families"]] == [
+        "all", "software-and-data", "strategy-and-consulting"]
+    assert bare.get("/v1/explore?family=all").json()["family"] == "all"
+    s = bare.get("/v1/explore", params={"family": "strategy-and-consulting"}).json()
+    assert [r["name"] for r in s["requirements"]] == ["Excel"]
+    rid = s["requirements"][0]["id"]
+    r = bare.get(f"/v1/explore/req/{rid}", params={"family": "strategy-and-consulting"}).json()
+    assert r["family"] == "Strategy and consulting" and r["ads"] == 40
+    assert bare.get(f"/v1/explore/req/{rid}", params={"family": "software-and-data"}).status_code == 404
+    assert bare.get("/v1/explore", params={"family": "../explore"}).status_code == 400
+    assert bare.get("/v1/explore", params={"family": "sales"}).status_code == 404
+
+
+def test_a_job_run_on_several_tasks_writes_what_one_task_writes(api, monkeypatch):
+    mod, c = api
+    from karimi_normalise import job as jobmod
+    from karimi_normalise.store import jf, read_json, write_json
+
+    monkeypatch.setattr(jobmod, "CHUNK", 1)              # one posting a chunk: two chunks for three tasks
+    monkeypatch.setattr(jobmod, "after", lambda j, s: None)
+    one, many = "a" * 16, "b" * 16
+    for j in (one, many):
+        mod._store.write_text(jf(j, "input.jsonl"), "".join(json.dumps(p) + "\n" for p in POSTINGS))
+        write_json(mod._store, jf(j, "status.json"), {"job": j, "state": "queued", "translate": False})
+    jobmod.run(one, mod._store, mod._dict, 0, 1)
+    # task 2 has no chunk, task 1 the second; task 0, last here, is the one that sees both done
+    outs = [jobmod.run(many, mod._store, mod._dict, t, 3) for t in (2, 1, 0)]
+    assert [o["state"] for o in outs] == ["share_done", "share_done", "done"]
+    for f in ("results.jsonl", "requirements.csv", "postings.csv"):
+        assert mod._store.read_text(jf(one, f)) == mod._store.read_text(jf(many, f)), f
+    assert read_json(mod._store, jf(one, "report.json")) == read_json(mod._store, jf(many, "report.json"))
+    s = read_json(mod._store, jf(many, "status.json"))
+    assert (s["state"], s["postings_done"], s["tasks"]) == ("done", 2, 3)
+    # a task started again after the end finds every chunk written and nothing left to finish
+    assert jobmod.run(many, mod._store, mod._dict, 1, 3)["state"] == "share_done"

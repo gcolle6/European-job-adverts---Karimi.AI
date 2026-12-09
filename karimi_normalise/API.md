@@ -70,6 +70,11 @@ The same fields as the library's `process()`:
 | `id` | str or int | optional; returned as given |
 | `language` | str, e.g. `"Deutsch"` | optional fallback for very short items |
 | `must_have_english` | list of str, aligned with `must_have` | optional: your own translation, used as given |
+| `family` | str: `software-and-data` or `strategy-and-consulting` | optional, software and data when absent: the role family the site's explorer counts the advert under. An unknown family is not counted there |
+
+The explorer the site shows is open: `GET /v1/explore` (all families together)
+and `GET /v1/explore?family=<key>` (one family), then
+`GET /v1/explore/req/<id>?family=<key>` for one requirement. Counts only.
 
 ## Up to 200 postings: one call
 
@@ -118,6 +123,11 @@ Poll every minute or two; a job's files are deleted after **30 days**.
 
 `res["check"]` appears a few minutes after `done`: our check of the run
 (below). It may be `null` until then.
+
+`{"base": true}` in the body opens a job a dictionary will be built from:
+processed like any job, then nothing else. No check, it is not a run on the
+site, and its adverts reach the explorer only with that dictionary. `/health`
+lists `base_jobs` in `features` when the service knows the option.
 
 ## The two CSV tables
 

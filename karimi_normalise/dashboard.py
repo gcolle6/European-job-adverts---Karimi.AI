@@ -235,6 +235,8 @@ def _pending(store, seen: set[str]) -> list[dict]:
         if job in seen:
             continue
         s = read_json(store, jf(job, "status.json")) or {}
+        if s.get("base"):                  # a dictionary's base, not a run (`api.JobOptions.base`)
+            continue
         when = s.get("finished") or s.get("updated") or s.get("created")
         try:
             recent = when and dt.datetime.fromisoformat(when) >= cutoff

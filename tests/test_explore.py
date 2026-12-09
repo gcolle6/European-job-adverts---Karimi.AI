@@ -177,6 +177,96 @@ def test_the_index_hides_the_tail_and_lists_it(tmp_path):
                for w in r["with"])
 
 
+def _fam_row(i: int, topics: list[str], fam: str, company: str = "", items: list[str] | None = None) -> dict:
+    """A stored advert of a family: a company hash, or none and a list of requirements as its source."""
+    return {"k": explore.advert_key(f"{fam}-{i}"), "c": f"c-{company}" if company else "",
+            "t": explore.template_key(items if items is not None else [f"item {i}"]), "fam": fam,
+            "country": "France", "sen": "Senior", "role": "Consultant", "src": "export", "rv": "0.4.20",
+            "r": [[t, t, "", "experience", t.title(), "", ""] for t in topics]}
+
+
+def test_a_family_is_a_key_or_a_name_and_none_is_software():
+    assert explore.family_key(None) == explore.family_key("") == "software-and-data"
+    assert explore.family_key("Strategy and consulting") == "strategy-and-consulting"
+    assert explore.family_key(" strategy-AND-consulting ") == "strategy-and-consulting"
+    assert explore.family_key("Sales") is None                    # unknown: never counted as another
+    # the same list in another order, case or spacing is the same source; another list is not
+    assert explore.template_key(["Excel", "fluent  English"]) == explore.template_key(["fluent english", "EXCEL"])
+    assert explore.template_key("Excel\nFluent English") == explore.template_key(["Fluent English", "Excel"])
+    assert explore.template_key(["Excel"]) != explore.template_key(["Excel", "PowerPoint"])
+    assert explore.template_key([]) == explore.template_key(None) == ""
+
+
+def test_european_countries_written_as_iso_codes_are_counted():
+    rows = [{"k": "1", "country": "UA", "src": "job"}, {"k": "2", "country": "MK", "src": "job"},
+            {"k": "3", "country": "TR", "src": "job"}, {"k": "4", "country": "Ukraine", "src": "job"}]
+    assert [r["country"] for r in explore.in_europe(rows)] == ["Ukraine", "North Macedonia", "Ukraine"]
+
+
+def test_where_no_company_is_named_the_list_of_requirements_is_the_source(tmp_path):
+    store = LocalStore(tmp_path)
+    # 40 strategy adverts asking `excel`, no company: as ONE list posted 40 times they are one
+    # source and stay out; `powerpoint`, asked in 40 different lists, has 40 sources and is shown
+    base = [_fam_row(i, ["excel"], "strategy-and-consulting", items=["Excel", "Same list"]) for i in range(40)]
+    base += [_fam_row(100 + i, ["powerpoint"], "strategy-and-consulting") for i in range(40)]
+    store.write_text(explore.BASE, "".join(json.dumps(r) + "\n" for r in base))
+    explore.rebuild(store)
+    ix = read_json(store, explore.INDEX)
+    by = {r["name"]: r for r in ix["requirements"]}
+    assert "Powerpoint" in by and "Excel" not in by
+    rec = read_json(store, explore.REQUIREMENTS)[by["Powerpoint"]["id"]]
+    assert (rec["companies"], rec["sources"]) == (0, 40)
+    assert ix["source"]["companies_named"] == 0.0
+    # one family alone: it is the default view, and the menu holds it only
+    assert ix["family"] == "strategy-and-consulting"
+    assert [f["key"] for f in ix["families"]] == ["strategy-and-consulting"]
+
+
+def test_each_family_has_its_view_and_all_of_them_together(tmp_path):
+    store = LocalStore(tmp_path)
+    # `english`: 20 software adverts and 20 strategy ones, each under the floor of 30 alone,
+    # over it together; `python` software only, `excel` strategy only
+    base = [_fam_row(i, ["english", "python"], "software-and-data", company=str(i % 10)) for i in range(20)]
+    base += [_fam_row(20 + i, ["python"], "software-and-data", company=str(i % 10)) for i in range(20)]
+    base += [_fam_row(i, ["english", "excel"], "strategy-and-consulting") for i in range(20)]
+    base += [_fam_row(20 + i, ["excel"], "strategy-and-consulting") for i in range(20)]
+    # a row stored before families existed is software and data
+    old = _fam_row(99, ["python"], "software-and-data", company="1")
+    del old["fam"], old["t"]
+    store.write_text(explore.BASE, "".join(json.dumps(r) + "\n" for r in base + [old]))
+    built = explore.rebuild(store)
+    ix = read_json(store, explore.INDEX)
+    assert ix["family"] == "all"
+    assert [(f["key"], f["ads"]) for f in ix["families"]] == [
+        ("all", 81), ("software-and-data", 41), ("strategy-and-consulting", 40)]
+    shown = {r["name"]: r["ads"] for r in ix["requirements"]}
+    assert shown == {"English": 40, "Python": 41, "Excel": 40}
+    views = {}
+    for key in ("software-and-data", "strategy-and-consulting"):
+        f_index, f_reqs = explore.family_files(key)
+        views[key] = read_json(store, f_index)
+        assert views[key]["family"] == key and views[key]["families"] == ix["families"]
+        assert {r["family"] for r in read_json(store, f_reqs).values()} == {explore.FAMILIES[key]}
+    assert {r["name"] for r in views["software-and-data"]["requirements"]} == {"Python"}
+    assert {r["name"] for r in views["strategy-and-consulting"]["requirements"]} == {"Excel"}
+    assert views["strategy-and-consulting"]["source"]["what"].startswith("Strategy and consulting job adverts")
+    assert ix["source"]["what"].startswith("Software and data, and Strategy and consulting job adverts")
+    assert [v["family"] for v in built["families"]] == ["all", "software-and-data", "strategy-and-consulting"]
+
+
+def test_a_run_carries_its_family_and_an_unknown_one_stays_out(tmp_path):
+    inputs = [{"id": "s1", "must_have": ["Excel"], "family": "Strategy and consulting", "country": "FR"},
+              {"id": "s2", "must_have": ["Excel"], "family": "Sales", "country": "FR"},
+              {"id": "s3", "must_have": ["Excel"], "country": "FR"}]
+    results = [{"id": p["id"], "title": {"title_name": "Consultant"}, "requirements": [_r("excel")]}
+               for p in inputs]
+    rows, dropped = explore.run_rows(inputs, results, "job1")
+    assert [(r["fam"], r["country"]) for r in rows] == [("strategy-and-consulting", "France"),
+                                                        ("software-and-data", "France")]
+    assert rows[0]["t"] == explore.template_key(["Excel"]) and rows[0]["c"] == ""
+    assert dropped["unknown_family"] == 1
+
+
 def test_the_sweep_can_rebuild_with_nothing_new(tmp_path):
     store = LocalStore(tmp_path)
     store.write_text(explore.BASE, "".join(json.dumps(_row(i, ["python"], "export")) + "\n" for i in range(40)))
