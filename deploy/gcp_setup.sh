@@ -143,8 +143,11 @@ case "${1:?which step: 1-20}" in
         --service-account="$JOB_SA" --cpu=4 --memory=8Gi --task-timeout=1h --max-retries=0 \
         --tasks="${CHECK_TASKS:-4}" --parallelism="${CHECK_TASKS:-4}" \
         --set-env-vars="KARIMI_STORE=${JOBS}"
+    # The sweep rebuilds the explorer (`--explore`): 1Gi held one view of 23,775 adverts, and
+    # ran out of memory on 2026-12-10 with three views (all families, ~32,400 adverts, then each
+    # family). 4Gi is the most one CPU takes; a sweep runs minutes a day.
     gcloud run jobs deploy karimi-sweep --image="$CHECK_IMAGE" --region="$REGION" \
-        --service-account="$JOB_SA" --cpu=1 --memory=1Gi --task-timeout=10m --max-retries=0 \
+        --service-account="$JOB_SA" --cpu=1 --memory=4Gi --task-timeout=20m --max-retries=0 \
         --args=--sweep --set-env-vars="KARIMI_STORE=${JOBS}"
     # the batch job starts the check as itself
     gcloud run jobs add-iam-policy-binding karimi-check --region="$REGION" \

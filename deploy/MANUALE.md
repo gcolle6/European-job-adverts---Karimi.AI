@@ -110,8 +110,10 @@ aggiunge solo quello che non sa collocare (`New project/extend_dictionary.py`).
    entrano in Explore come l'export di agosto.
 4. Il deploy: il passo 20 con `DICT_VERSION=0.5.0`, poi la base di Explore nel bucket
    (la vecchia salvata prima, gli ultimi due comandi della catena lo dicono).
-5. Il sito: commit e push del menu delle famiglie, poi Publish su Lovable.
-6. `sh deploy/send_batch.sh 1`: i 1.000 annunci dopo la base. Revisione, regole, poi il lotto 2.
+5. Il sito: commit e push del menu delle famiglie.
+6. `sh deploy/send_batch.sh 1`: i 1.000 annunci dopo la base. La sweep non ha il giudice, quindi
+   i requisiti strategy nuovi restano in `Other` finché il controllo di un lotto non li nomina:
+   il Publish su Lovable dopo il controllo del lotto 1. Poi revisione, regole, lotto 2.
 
 ### B. Quale passo di `gcp_setup.sh` usare
 
@@ -158,8 +160,10 @@ ancora nel bucket, una versione congelata non si cancella.
    ```
 3. I casi già visti:
    * `karimi_judge_not_started`: il giudice non è partito entro 3 minuti (memoria, immagine);
-   * timeout: lotto 24 ore, controllo 1 ora, sweep 10 minuti;
-   * memoria: lotto e controllo hanno 8 GB;
+   * timeout: lotto 24 ore, controllo 1 ora, sweep 20 minuti;
+   * memoria: lotto e controllo hanno 8 GB, la sweep 4 GB. Con 1 GB la sweep è finita
+     senza memoria il 10/12 (`Out-of-memory event` nel log), quando Explore è passato
+     da una vista a tre (tutte le famiglie, poi una per famiglia);
    * un download interrotto lato client: rilancia `external_job.py … --job <id>`,
      che riprende senza rifare il lotto.
 4. Un lotto **rosso non è un job fallito**: è un risultato. Il job finisce bene,
