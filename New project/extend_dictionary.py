@@ -156,13 +156,6 @@ def new_titles(t: pd.DataFrame, acronyms: dict) -> pd.DataFrame:
             .reset_index())
 
 
-def topic_heads(c: pd.DataFrame) -> dict[str, str]:
-    """Each topic's commonest group, by occurrences: the group a topic is named after (`Dictionary`)."""
-    gn = (c.groupby(["req_topic", "req_group"]).n.sum().reset_index()
-          .sort_values("n", ascending=False, kind="stable").drop_duplicates("req_topic"))
-    return dict(zip(gn.req_topic, gn.req_group))
-
-
 def main() -> None:
     a = argparse.ArgumentParser()
     a.add_argument("version")
@@ -222,9 +215,6 @@ def main() -> None:
     shutil.copyfile(src / "title_acronyms.json", out / "title_acronyms.json")
     shutil.copyfile(src / "reference.json", out / "reference.json")
     topics_into_old = int(add.drop_duplicates("req_group").req_topic.isin(set(c0.req_topic)).sum())
-    # a 0.4.9 topic whose commonest group is now a strategy one is named after it: said, not hidden
-    h0, h1 = topic_heads(c0), topic_heads(c1)
-    renamed = {t: [h0[t], h1[t]] for t in h0 if h1.get(t) != h0[t]}
     manifest = {
         "dict_version": a.version,
         "created": dt.date.today().isoformat(),
@@ -247,6 +237,12 @@ def main() -> None:
 
     # the base as the explorer counts it, placed by the new dictionary (and the aliases, as the API)
     d = Dictionary(out)
+    # The names a software reader sees, before and after: none may change. Measured, not
+    # inferred (2026-12-10): counting each topic's largest group said 1,422 topics of 0.4.9
+    # were "now named by a new group", but every 0.4.9 topic is keyed by a group of its own
+    # and takes that group's name, and no 0.4.9 group is renamed (`n` capped above): 0 changed.
+    renamed = {k: [old.name(k), d.name(k)] for k in set(c0.req_group) | set(c0.req_topic)
+               if old.name(k) != d.name(k)}
     if a.aliases:
         curator.attach(d, LocalStore(a.aliases))
     keys = list(zip(atoms.space.fillna(""), atoms.core.fillna("")))
@@ -272,8 +268,8 @@ def main() -> None:
                   "groups_in_a_topic_of_old": topics_into_old,
                   "topics_new": int(len(set(add.req_topic) - set(c0.req_topic))),
                   "keys_old_already_had": joined_old,
-                  "old_topics_now_named_by_a_new_group": len(renamed),
-                  "old_topics_renamed_examples": dict(list(renamed.items())[:20]),
+                  "old_names_changed": len(renamed),
+                  "old_names_changed_examples": dict(list(renamed.items())[:20]),
                   "titles": len(tn), "title_groups": int(tn.title_group.nunique()) if len(tn) else 0},
         "counts": manifest["counts"],
     }

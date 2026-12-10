@@ -871,8 +871,9 @@ azienda né id di azienda**. Prima di partire, tre decisioni e lo snellimento de
   guadagno è più piccolo di quanto avevo detto: il motivo pesa un quarto di una risposta SAME (4,0 s
   contro 5,5), ma una DIFFERENT costa una seconda chiamata (8,4 s contro 5,6). Su un controllo vero,
   10-16% in meno. La guida del giudice è già riusata dal server (997 dei 1.087 token in cache).
-* **Il lotto su 4 task**: ogni task un pezzo da 500 su quattro, l'ultimo che vede tutti i pezzi li
-  unisce (`store.create_once`); stessi file di un task solo, verificato in un test.
+* **Il lotto su 4 task**: ogni task lo stesso numero di pezzi (al massimo 500 annunci; prima 500
+  fissi, corretto il 10/12, sotto), l'ultimo che vede tutti i pezzi li unisce
+  (`store.create_once`); stessi file di un task solo, verificato in un test.
 * **Immagini di base**: librerie, modelli, llama.cpp e il giudice in `karimi-base` e
   `karimi-check-base`, rifatte solo quando cambia quello che contengono (`deploy/base_tag.sh`).
   Prima ogni deploy costava ~11 + ~9 minuti di build.
@@ -880,6 +881,30 @@ azienda né id di azienda**. Prima di partire, tre decisioni e lo snellimento de
 * **Memoria condivisa fra lotti: lasciata, sui numeri.** Le domande del giudice ripetute fra lotti
   sono 36 su 2.366 (1,5%), e una memoria condivisa toglierebbe senso alle domande trappola. Le
   traduzioni già viste sono il 23-27% degli item non inglesi dei lotti strategy: utile, rimandata.
+
+**La base e il dizionario 0.5.0 (2026-12-10).**
+
+* **La base sul Cloud Run** (lotto base, 4 task): 8.595 annunci, 65.778 voci, 119.619 requisiti in
+  37 minuti. Report giallo, atteso: lo confronta con il software (1,82 requisiti per voce contro
+  1,93; 5,6% di una parola contro 4,6%; il 46% delle voci tradotto).
+* **Cosa aggiunge lo 0.5.0.** Lo 0.4.9 trovava nella base: known 62%, group 9%, topic 13%, nuovo
+  15%. Lo 0.5.0 colloca tutto: known 90,6%, group 8,8%, vuoti 0,6%. Aggiunti 27.707 core in 25.804
+  gruppi; 11.957 gruppi entrano in un argomento dello 0.4.9, 13.116 argomenti sono nuovi; 4.901
+  titoli in 4.626 gruppi.
+* **Il software non si muove, misurato.** Nomi dei gruppi e degli argomenti dello 0.4.9 cambiati:
+  0 su 55.969 e 0 su 37.592. Il riepilogo diceva 1.422: contava il gruppo più grande di ogni
+  argomento, ma ogni argomento dello 0.4.9 porta la chiave di un suo gruppo e ne prende il nome
+  (corretto in `extend_dictionary.py`, che ora confronta i nomi). Scheda qualità identica a quella
+  dello 0.4.9 salvo versione e data; parità 99,3% come prima; Explore software uguale riga per
+  riga, tranne i 159 requisiti `process` in 153 annunci (il difetto segnato il 06/12).
+* **Il riferimento del giudice**: gruppi 15/150, argomenti 18/100 (0.4.9: 11/150, 7/100). Stesse
+  coppie disponibili, estratte con un altro seme (il seme è la versione): sulle 40 coppie in comune
+  le risposte sono identiche. Su 23 versioni gli argomenti vanno da 7 a 18 su 100, media 12:
+  rumore di campione. Il colore dei lotti non lo usa (conta gli errori stimati del lotto), solo le
+  luci del giudice nel dettaglio.
+* **I pezzi del lotto.** Con pezzi da 500 fissi, l'ultimo pezzo della base ha girato da solo per
+  7 dei 37 minuti; con 1.000 annunci due task su quattro sarebbero rimasti fermi. Ora
+  `job.chunk_size` dà a ogni task lo stesso numero di pezzi (8.595 → 20 da 430; 1.000 → 4 da 250).
 
 ### Revisione umana e Curator (2026-11-17)
 
