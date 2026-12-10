@@ -14,7 +14,7 @@ Tutti i comandi si lanciano da Git Bash nella cartella del progetto, salvo dove
 | Libreria | ovunque | `process()`: traduce, spezza, normalizza, cerca nel dizionario | `karimi_normalise/` |
 | Dizionario | bucket `…-dictionaries` | gruppi e topic congelati, una versione non si tocca più | `karimi_normalise/freeze.py` |
 | API | Cloud Run, servizio `karimi-api` | riceve i lotti, risponde a sito e chiamanti | `karimi_normalise/api.py` |
-| Lotto | Cloud Run, job `karimi-batch`, 4 task | elabora gli annunci, ogni task un pezzo da 500 su quattro | `karimi_normalise/job.py` |
+| Lotto | Cloud Run, job `karimi-batch`, 4 task | elabora gli annunci, ogni task lo stesso numero di pezzi (al massimo 500 annunci l'uno) | `karimi_normalise/job.py` |
 | Controllo | Cloud Run, job `karimi-check`, 4 task | Inspector, giudice (ogni task un quarto delle domande), colore, aggiorna Explore | `karimi_normalise/check.py` |
 | Sweep | Cloud Run, job `karimi-sweep`, ogni giorno alle 06:00 | trova i job morti, recupera Explore | `check.sweep` |
 | File dei lotti | bucket `…-jobs` | `jobs/` si cancella dopo 30 giorni; `explore/` e `reviews/` restano | `deploy/lifecycle.json` |
@@ -30,9 +30,12 @@ le altre regioni: la regione è scritta su ogni comando, e va sempre scritta.
 
 1. `external_job.py` crea un job (`POST /v1/jobs`), carica gli annunci, lo avvia.
    Ogni annuncio porta la sua famiglia (`family`): dal 09/12 `strategy-and-consulting`.
-2. L'API lancia `karimi-batch`, quattro task insieme: ognuno elabora un pezzo da 500
-   su quattro, l'ultimo che finisce unisce i risultati. Su una macchina erano 12 minuti
-   ogni 1.000 annunci (lotto 17); su quattro, stima, un quarto più l'avvio dei modelli.
+2. L'API lancia `karimi-batch`, quattro task insieme: ognuno elabora lo stesso numero
+   di pezzi (`job.chunk_size`: 1.000 annunci = 4 pezzi da 250), l'ultimo che finisce
+   unisce i risultati. Su una macchina erano 12 minuti ogni 1.000 annunci (lotto 17).
+   Su quattro, misurato il 10/12: la base strategy, 8.595 annunci (46% delle voci
+   tradotte), in 37 minuti; i pezzi erano ancora da 500 fissi e l'ultimo ha girato da
+   solo per 7 minuti. Corretto lo stesso giorno.
 3. Il lotto lancia `karimi-check`, quattro task insieme: ognuno avvia il suo giudice e
    fa un quarto delle domande; il task 0 raccoglie le risposte, poi Inspector, stima
    degli errori e colore (verde <3%, giallo 3-6%, rosso >6%). Il giudice scrive il

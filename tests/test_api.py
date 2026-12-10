@@ -239,3 +239,20 @@ def test_a_job_run_on_several_tasks_writes_what_one_task_writes(api, monkeypatch
     assert (s["state"], s["postings_done"], s["tasks"]) == ("done", 2, 3)
     # a task started again after the end finds every chunk written and nothing left to finish
     assert jobmod.run(many, mod._store, mod._dict, 1, 3)["state"] == "share_done"
+
+
+def test_every_task_gets_as_many_chunks():
+    from karimi_normalise.job import CHUNK, chunk_size
+
+    # the base job of 2026-12-10 (18 chunks of 500: 5, 5, 4, 4) and the first batch after it
+    assert chunk_size(8595, 4) == 430 and chunk_size(1000, 4) == 250
+    for n in [*range(60), 499, 500, 501, 1000, 2001, 3297, 8595, 12892, 40000]:
+        for tasks in (2, 3, 4, 8):
+            size = chunk_size(n, tasks)
+            chunks = [min(size, n - i) for i in range(0, n, size)]
+            counts = [len(chunks[t::tasks]) for t in range(tasks)]
+            load = [sum(chunks[t::tasks]) for t in range(tasks)]
+            assert 1 <= size <= CHUNK, (n, tasks)
+            assert max(counts) - min(counts) <= 1, (n, tasks)
+            # the busiest task: an even share, give or take a posting a chunk
+            assert max(load) <= -(-n // tasks) + max(counts), (n, tasks, size)

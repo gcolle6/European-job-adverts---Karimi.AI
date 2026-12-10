@@ -20,7 +20,8 @@ job, and the report is rebuilt from all postings at the end.
 
 **Several tasks** (2026-12-09, the user: less time per batch). When the Cloud
 Run Job runs as N tasks, every task reads the same input and processes every
-N-th chunk, writing each to `<id>/parts/<chunk>.jsonl`. A task that ends
+N-th chunk, the chunks cut so that each task gets as many (`chunk_size`),
+writing each to `<id>/parts/<size>-<chunk>.jsonl`. A task that ends
 looks whether every chunk is there; the first to see them all (the bucket
 lets one task create `parts/finisher`, `store.create_once`) joins them in
 order into `results.jsonl` and writes what one task writes: the report from
@@ -66,8 +67,25 @@ def _line(p: dict) -> dict:
             "title": p["title"].to_dict() if p["title"] else None}
 
 
-def _part(job: str, chunk: int) -> str:
-    return jf(job, f"{PARTS}{chunk:05d}.jsonl")
+def _part(job: str, chunk: int, size: int) -> str:
+    """One chunk's results. The size is in the name: a run taken up again by code
+    that cuts chunks differently redoes them, rather than joining pieces that do not fit."""
+    return jf(job, f"{PARTS}{size}-{chunk:05d}.jsonl")
+
+
+def chunk_size(n: int, tasks: int) -> int:
+    """Chunks for N tasks: each task gets as many, to within one, none above CHUNK.
+
+    Fixed chunks of 500 left tasks idle at the end. The base job of 2026-12-10
+    (8,595 postings, four tasks) made 18 chunks: two tasks had five, two had
+    four, and the last chunk ran alone for 7 of the job's 37 minutes. 1,000
+    postings would have made two chunks, and two of the four tasks nothing to
+    do. Cut here: 8,595 -> 20 chunks of 430, five a task; 1,000 -> four of 250.
+    The results do not depend on the cut, as they never depended on CHUNK
+    ("Chunks keep memory flat", above)."""
+    per_task = -(-n // tasks)
+    k = max(1, -(-per_task // CHUNK))          # chunks a task
+    return max(1, -(-per_task // k))
 
 
 def run(job: str, store=None, dictionary=None, task: int | None = None, tasks: int | None = None) -> dict:
@@ -113,28 +131,31 @@ def run(job: str, store=None, dictionary=None, task: int | None = None, tasks: i
 
 def _run_share(job: str, store, d, postings: list[dict], s: dict, task: int, tasks: int) -> dict:
     """One task's chunks, then the end of the run if this task is the one that sees every chunk done."""
-    starts = list(range(0, len(postings), CHUNK))
+    size = chunk_size(len(postings), tasks)
+    starts = list(range(0, len(postings), size))
     for c, i in enumerate(starts):
-        if c % tasks != task or store.exists(_part(job, c)):
+        if c % tasks != task or store.exists(_part(job, c, size)):
             continue
         t1 = time.time()
-        part = process(postings[i:i + CHUNK], d, translate=s.get("translate", True))
-        store.write_text(_part(job, c), "".join(json.dumps(_line(p), ensure_ascii=False) + "\n"
-                                                for p in part["postings"]))
+        end = min(i + size, len(postings))
+        part = process(postings[i:end], d, translate=s.get("translate", True))
+        store.write_text(_part(job, c, size), "".join(json.dumps(_line(p), ensure_ascii=False) + "\n"
+                                                      for p in part["postings"]))
         # progress from the chunks written, whoever wrote them: no task's count is lost
-        done = sum(min(CHUNK, len(postings) - j) for k, j in enumerate(starts) if store.exists(_part(job, k)))
+        done = sum(min(size, len(postings) - j) for k, j in enumerate(starts) if store.exists(_part(job, k, size)))
         _status(store, job, postings_done=done)
-        end = min(i + CHUNK, len(postings))
         check._log("INFO", event="karimi_timing", job=job, postings=end - i,
                    items=sum(len(p.get("must_have") or []) for p in postings[i:end]),
                    seconds=round(time.time() - t1, 1), done=done, total=len(postings), task=task)
-    if not all(store.exists(_part(job, c)) for c in range(len(starts))):
+    if not all(store.exists(_part(job, c, size)) for c in range(len(starts))):
         return {"job": job, "task": task, "state": "share_done"}      # a later task finishes the run
     if not store.create_once(jf(job, f"{PARTS}finisher"), str(task)):
         return {"job": job, "task": task, "state": "share_done"}      # another task saw it first
     results = []
     for c in range(len(starts)):
-        results += [json.loads(x) for x in (store.read_text(_part(job, c)) or "").splitlines() if x.strip()]
+        results += [json.loads(x) for x in (store.read_text(_part(job, c, size)) or "").splitlines() if x.strip()]
+    if len(results) != len(postings):       # pieces that do not add up: fail, never a short result
+        raise RuntimeError(f"the chunks hold {len(results)} postings, the input {len(postings)}")
     store.write_text(jf(job, "results.jsonl"), "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results))
     runs = [[Requirement(**r) for r in res.get("requirements") or []] for res in results]
     titles = [Title(**res["title"]) for res in results if res.get("title")]
