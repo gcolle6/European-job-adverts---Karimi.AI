@@ -22,7 +22,20 @@ reviews a random sample of a run on the Metrics page, signed in (`api.py`,
 * **the measure**: the share of items wrong with its 95% interval (Wilson),
   and each agent against it: how many of the inspector's flagged items were
   wrong (precision) and how many wrong items it flagged (recall); the check's
-  own estimate beside the person's figure.
+  own estimate beside the person's figure;
+* **the judge** (since 2026-12-13, the user: "importante"): until then the
+  judge, about two points of every run's colour, was calibrated once on 74
+  software pairs (2026-11-05) and never read against a review. The check now
+  also asks it every decision taken by similarity inside the review's own
+  sample (`check.review_pairs`, the same items, since the sample is seeded by
+  the job), kept in `judge.json`. An item it rejects a pair of is flagged;
+  precision is how many flagged items the person called wrong, recall is
+  read on the wrong items it COULD see (those holding such a decision), since
+  a split or a translation is not its question. Read only on samples that SHOW
+  where a key was placed (`placed`, `placed_with`): before, the person saw
+  `atom -> key` and never the group, so `Temenos` filed beside `Meraki` looked
+  right; on those 16 reviews the judge's 30% precision measured the review's
+  blind spot, not the judge (`New project/score_review_judge.py`).
 
 Items are shown in their drawn order and the label says whether the ones
 labelled are the first N: skipping the hard ones would make a run look better
@@ -51,6 +64,72 @@ def _labels_path(job: str) -> str:
     return f"reviews/{job}/labels.jsonl"
 
 
+def _judge_path(job: str) -> str:
+    return f"reviews/{job}/judge.json"
+
+
+def placed_pairs(postings: list[dict], items: list[dict]) -> list[dict]:
+    """Every decision taken by similarity (a group or a topic) inside the sample's
+    items, as a pair the judge reads exactly as the check does
+    (`check.pairs_from_results`), with the item's number ``n``."""
+    where = {(it["posting"], it["item_idx"]): it["n"] for it in items}
+    rows = []
+    for p in postings:
+        for r in p.get("requirements") or []:
+            n = where.get((str(p.get("id", "")), r.get("item_idx", 0)))
+            if n is not None and r.get("match") in ("group", "topic") and r.get("match_via"):
+                rows.append({"n": n, "sample": r["match"], "kind": "requirement", "a": r["core"],
+                             "b": r["match_via"], "context": r.get("head_group") or "(no head)",
+                             "a_example": r.get("atom", "")})
+    return rows
+
+
+def judge_items(judged: list[dict]) -> dict[int, dict]:
+    """Per item: how many of its pairs the judge read, and how many it called DIFFERENT."""
+    out: dict[int, dict] = {}
+    for x in judged:
+        s = out.setdefault(int(x["n"]), {"pairs": 0, "different": 0})
+        v = x.get("judge_same")
+        if v is None or v != v:          # unanswered (None, or NaN out of a DataFrame)
+            continue
+        s["pairs"] += 1
+        s["different"] += int(not bool(v))
+    return {n: s for n, s in out.items() if s["pairs"]}
+
+
+def write_judge(store, job: str, judged: list[dict], model: str, prompt: str) -> dict:
+    """The judge's reading of the review's sample, kept beside it. Counts per item, no text."""
+    out = {"job": job, "made": now(), "model": model, "prompt": prompt,
+           "items": {str(n): s for n, s in sorted(judge_items(judged).items())}}
+    write_json(store, _judge_path(job), out)
+    return out
+
+
+def measure_judge(items_judged: dict, labels: list[dict]) -> dict:
+    """The judge against the person's labels on one run. ``items_judged``: item -> pairs, different."""
+    j = {int(n): s for n, s in items_judged.items()}
+    done = {lab["n"] for lab in labels}
+    wrong = {lab["n"] for lab in labels if lab["verdict"] == "incorrect"}
+    seen = {n for n in done if j.get(n, {}).get("pairs")}
+    flagged = {n for n in seen if j[n]["different"]}
+    return {"seen": len(seen), "seen_incorrect": len(seen & wrong),
+            "pairs": sum(j[n]["pairs"] for n in seen), "different": sum(j[n]["different"] for n in seen),
+            "flagged": len(flagged), "flagged_incorrect": len(flagged & wrong),
+            "precision": _rate(len(flagged & wrong), len(flagged)),
+            "recall": _rate(len(flagged & wrong), len(seen & wrong))}
+
+
+def _placed(r: dict) -> dict:
+    by_similarity = r.get("match") in ("group", "topic") and r.get("match_via")
+    return {"placed": r["match"] if by_similarity else "", "placed_with": r["match_via"] if by_similarity else ""}
+
+
+def shows_placement(items: list[dict]) -> bool:
+    """Whether the person saw where keys were placed: samples drawn before 2026-12-13 did not,
+    so a label on them says nothing about the judge's question."""
+    return any("placed" in m for it in items for m in it.get("made") or [])
+
+
 def draw(postings: list[dict], job: str, n: int = SIZE) -> list[dict]:
     """SIZE items of the run at random, each with what the run made of it and,
     privately, what the inspector and the explorer said."""
@@ -69,7 +148,10 @@ def draw(postings: list[dict], job: str, n: int = SIZE) -> list[dict]:
                           "made": [{"atom": r.get("atom", ""), "key": r.get("key", ""),
                                     "counted": bool(r.get("counted", True)),
                                     "head": r.get("head") or "", "level": r.get("level") or "",
-                                    "years": r.get("years_raw") or "", "extra": r.get("extra") or ""}
+                                    "years": r.get("years_raw") or "", "extra": r.get("extra") or "",
+                                    # where a key placed by similarity went: the decision the judge
+                                    # reads, which `atom -> key` alone does not show (2026-12-13)
+                                    **_placed(r)}
                                    for r in rs],
                           "inspector": sorted({f for f in (inspector_flag(r) for r in rs) if f})})
     rnd = random.Random(f"review:{job}")
@@ -146,6 +228,9 @@ def score(store, job: str) -> dict | None:
     prefix = next((k for k in range(len(items) + 1) if k not in done), len(items))
     check = read_json(store, jf(job, "check.json")) or {}
     est = check.get("error_estimate") or {}
+    # the judge is read only where the person saw what it judges (measured 2026-12-13 on the 16
+    # reviews before: 30% precision, mostly real misplacements the review did not show)
+    jd = read_json(store, _judge_path(job)) if shows_placement(list(items.values())) else None
     return {
         "job": job, "at": last["at"], "submissions": len(subs), "labelled": len(labs), "of": len(items),
         "in_order": prefix == len(labs),
@@ -155,6 +240,8 @@ def score(store, job: str) -> dict | None:
         "inspector": {"flagged": len(flagged), "flagged_incorrect": len(flagged & wrong),
                       "precision": _rate(len(flagged & wrong), len(flagged)),
                       "recall": _rate(len(flagged & wrong), len(wrong))},
+        # None until the judge has read this sample (runs checked before 2026-12-13: `score_review_judge.py`)
+        "judge": {**measure_judge(jd.get("items") or {}, labs), "model": jd.get("model")} if jd else None,
         # the check counts requirements, the person items: shown side by side, not as one figure
         "check_estimate": est.get("share"), "check_light": est.get("light"),
     }
@@ -168,7 +255,13 @@ def summary(store, jobs: list[str]) -> dict:
     fair = sum(r.get("acceptable", 0) for r in reviews)
     fl = sum(r["inspector"]["flagged"] for r in reviews)
     tp = sum(r["inspector"]["flagged_incorrect"] for r in reviews)
+    js = [r["judge"] for r in reviews if r.get("judge")]
+    jf_, jtp = sum(x["flagged"] for x in js), sum(x["flagged_incorrect"] for x in js)
+    jseen = sum(x["seen_incorrect"] for x in js)
     return {"size": SIZE, "min_labels": MIN_LABELS, "verdicts": list(VERDICTS), "reviews": reviews[::-1],
             "pooled": {"labelled": lab, "incorrect": wrong, "share_incorrect": _rate(wrong, lab),
                        "ci95": wilson(wrong, lab), "acceptable": fair, "share_acceptable": _rate(fair, lab),
-                       "inspector_precision": _rate(tp, fl), "inspector_recall": _rate(tp, wrong)}}
+                       "inspector_precision": _rate(tp, fl), "inspector_recall": _rate(tp, wrong),
+                       "judge_reviews": len(js), "judge_seen": sum(x["seen"] for x in js),
+                       "judge_flagged": jf_, "judge_precision": _rate(jtp, jf_),
+                       "judge_recall": _rate(jtp, jseen)}}

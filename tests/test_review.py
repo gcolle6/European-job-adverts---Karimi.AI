@@ -103,6 +103,62 @@ def test_acceptable_is_a_third_vote_not_an_error(tmp_path):
     assert pooled["acceptable"] == 3 and review.summary(store, [JOB])["verdicts"] == list(review.VERDICTS)
 
 
+def test_the_judge_is_measured_on_the_items_it_could_see(tmp_path):
+    # 2026-12-13: the judge reads the decisions by similarity inside the review's own items
+    store = LocalStore(tmp_path)
+    _run(store)
+    with store.open_read(jf(JOB, "results.jsonl")) as f:
+        posts = [json.loads(x) for x in f if x.strip()]
+    for i, p in enumerate(posts):                       # every 3rd item placed by similarity
+        if i % 3 == 0:
+            p["requirements"][0].update(match="group" if i % 2 else "topic", match_via=f"Near{i}")
+    store.write_text(jf(JOB, "results.jsonl"), "".join(json.dumps(p) + "\n" for p in posts))
+    items = review.sample(store, JOB)
+    pairs = review.placed_pairs(posts, items)
+    placed = {x["n"] for x in pairs}
+    assert placed and all(x["b"].startswith("Near") for x in pairs)
+    assert review.draw(posts, JOB)[0]["posting"] == items[0]["posting"]   # the check draws the same items
+    # the judge rejects the pairs of the first two placed items, and one answer is missing
+    first = sorted(placed)
+    judged = [{**x, "judge_same": x["n"] not in first[:2]} for x in pairs]
+    judged[-1]["judge_same"] = float("nan")
+    review.write_judge(store, JOB, judged, "qwen3_4b", "v5")
+    labels = _labels(items, 100, wrong_if_flagged=False)
+    for lab in labels:
+        if lab["n"] in (first[0], first[2]):
+            lab["verdict"] = "incorrect"
+    s = review.submit(store, JOB, labels, "lead")
+    j = s["judge"]
+    assert j["flagged"] == 2 and j["flagged_incorrect"] == 1 and j["precision"] == 0.5
+    assert j["seen_incorrect"] == 2 and j["recall"] == 0.5 and j["model"] == "qwen3_4b"
+    assert j["seen"] == len(placed) - 1                 # the unanswered item is not seen
+    pooled = review.summary(store, [JOB])["pooled"]
+    assert pooled["judge_precision"] == 0.5 and pooled["judge_reviews"] == 1
+    assert "Near" not in store.read_text(f"reviews/{JOB}/judge.json")    # counts, no text
+
+
+def test_a_review_without_the_judge_says_none(tmp_path):
+    store = LocalStore(tmp_path)
+    _run(store)
+    s = review.submit(store, JOB, _labels(review.sample(store, JOB), 60), "lead")
+    assert s["judge"] is None
+    assert review.summary(store, [JOB])["pooled"]["judge_precision"] is None
+
+
+def test_the_judge_is_not_read_where_the_person_did_not_see_the_placement(tmp_path):
+    # samples drawn before 2026-12-13 showed `atom -> key` only: `Temenos` placed with
+    # `Meraki` looked right, so those labels cannot measure the judge
+    store = LocalStore(tmp_path)
+    _run(store)
+    items = review.sample(store, JOB)
+    old = [{**it, "made": [{k: v for k, v in m.items() if k not in ("placed", "placed_with")}
+                           for m in it["made"]]} for it in items]
+    write_json(store, f"reviews/{JOB}/sample.json", {"job": JOB, "size": len(old), "items": old})
+    review.write_judge(store, JOB, [{"n": 0, "judge_same": False}], "qwen3_4b", "v5")
+    assert review.submit(store, JOB, _labels(old, 60), "lead")["judge"] is None
+    assert review.shows_placement(items) and not review.shows_placement(old)
+
+
 def test_skipping_items_is_said(tmp_path):
     store = LocalStore(tmp_path)
     _run(store)

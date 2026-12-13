@@ -62,7 +62,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import archivist, curator, errors, explore, explorer
+from . import curator, errors, explore, explorer, inspector
 from .metrics import NOVELTY
 from .store import jf, now, open_store, read_json, write_json
 
@@ -238,11 +238,30 @@ def task_slot() -> tuple[int, int]:
             max(1, int(os.environ.get("CLOUD_RUN_TASK_COUNT") or 1)))
 
 
-def all_questions(job: str, postings: list[dict]) -> pd.DataFrame:
+def review_pairs(store, job: str, postings: list[dict]) -> pd.DataFrame:
+    """The decisions taken by similarity inside the items a person reviews (`review.py`).
+
+    The review's sample if it is already drawn, otherwise the sample it will
+    draw: it is seeded by the job, so it is the same items. Asked so the judge
+    can be measured against the person's labels (2026-12-13)."""
+    from . import review
+
+    kept = read_json(store, f"reviews/{job}/sample.json") if store is not None else None
+    items = kept["items"] if kept else review.draw(postings, job)
+    rows = review.placed_pairs(postings, items)
+    cols = ["n", "sample", "kind", "a", "b", "context", "a_example"]
+    return pd.DataFrame(rows, columns=cols).drop_duplicates(["n", "sample", "a", "b"]).reset_index(drop=True)
+
+
+def all_questions(job: str, postings: list[dict], review: pd.DataFrame | None = None) -> pd.DataFrame:
     """Every question the check puts to the judge's model on a run, in one fixed order:
-    the run's sample, then the planted pairs."""
-    q = pd.concat([questions(draw(pairs_from_results(postings), SAMPLE, job)), questions(canary_pairs())],
-                  ignore_index=True)
+    the run's sample, the planted pairs, then the review's own pairs."""
+    parts = [questions(draw(pairs_from_results(postings), SAMPLE, job)), questions(canary_pairs())]
+    if review is not None and len(review):
+        parts.append(questions(review))
+    # a review pair is often also in the run's sample: one question, asked by one task
+    q = pd.concat(parts, ignore_index=True).drop_duplicates(
+        ["question", "kind", "a", "b", "context", "a_example"]).reset_index(drop=True)
     return q.assign(id=[f"q{i}" for i in range(len(q))])
 
 
@@ -257,7 +276,8 @@ def share(job: str, task: int, tasks: int, judge_url: str, store=None) -> int:
     if s.get("state") == "done":
         with store.open_read(jf(job, "results.jsonl")) as f:
             postings = [json.loads(x) for x in f if x.strip()]
-        mine = all_questions(job, postings).iloc[task::tasks]
+        rv = None if s.get("retest_of") else review_pairs(store, job, postings)
+        mine = all_questions(job, postings, rv).iloc[task::tasks]
         if len(mine):
             tester.ask(judge_url, JUDGE_NAME, JUDGE_PROMPT, mine, reasons="different")
     text = tester.CACHE.read_text(encoding="utf-8") if tester.CACHE.exists() else ""
@@ -430,7 +450,7 @@ def _log(severity: str, **fields) -> None:
 
 
 def run_detail(report: dict | None, findings: list[dict], judged: dict | None, canaries: dict | None,
-               suspects: dict | None, degrees: dict | None = None) -> dict:
+               suspects: dict | None, inspected: dict | None = None) -> dict:
     """What the site shows for ONE run, beside the totals: counts, shares and codes, never text.
 
     Read off the same objects the check writes to the job's private files, so
@@ -449,7 +469,9 @@ def run_detail(report: dict | None, findings: list[dict], judged: dict | None, c
                                                    "light")} for k, v in (judged or {}).items()},
         "canaries": {"pairs": canaries["pairs"], "missed": canaries["missed"]} if canaries else None,
         "split_suspects": {"of": suspects.get("of"), "rows": suspects.get("rows")} if suspects else None,
-        "degree_suspects": {"of": degrees.get("of"), "rows": degrees.get("rows")} if degrees else None,
+        # the inspector agent: counts, verdicts and codes (`inspector.public`);
+        # lines before 2026-12-13 carry `degree_suspects` and `archivist` instead
+        "inspector": inspector.public(inspected),
         "to_check": {k: len(v) if isinstance(v, list) else v
                      for k, v in ((report or {}).get("to_check") or {}).items()},
     }
@@ -505,30 +527,37 @@ def check(job: str, store=None, judge_url: str | None = None, reference: dict | 
                          [["a", "b", "context", "text"]].head(10).to_dict("records")}
             # Its test against the reference stays in the detail; what it found
             # colours the run through the error estimate below, once.
+        # The judge on the review's own items, kept for when a person reviews the
+        # run (`review.measure_judge`). Never a light; only from a trusted judge;
+        # a retest is not reviewed.
+        if canaries["trusted"] and not s.get("retest_of"):
+            try:
+                rp = review_pairs(store, job, postings)
+                rj = judge(rp, judge_url) if len(rp) else rp.assign(judge_same=None)
+                from . import review as _review
+                _review.write_judge(store, job, rj.to_dict("records"), JUDGE_NAME, JUDGE_PROMPT)
+            except Exception as e:  # noqa: BLE001 - a measure never fails the check
+                _log("WARNING", event="karimi_review_judge_failed", job=job, error=type(e).__name__)
 
     # The run's errors: normalisation, on the judge's sample, and only from a
     # judge that passed its planted pairs. Splitting errors are measured per
     # version on hand counts (`errors.py` says why); per run the shape rules
     # only mark suspects, kept here and never counted.
-    err = err_examples = suspects = degrees = arch = None
+    err = err_examples = suspects = ins = None
     if postings is not None:
         norm = errors.normalise_errors(j) if j is not None and len(j) and canaries["trusted"] else None
         err, err_examples = errors.table(norm), errors.examples(norm)
         sp = errors.split_suspects(postings)
         suspects = {"of": sp["of"], "rows": errors.table(sp)["rows"], "examples": errors.examples(sp)}
-        # the inspector agent (`errors.inspect`), detected only; kept under its
-        # first name, `degree_suspects`, which older history lines carry
-        dg = errors.inspect(postings)
-        degrees = {"agent": errors.INSPECTOR, "of": dg["of"], "rows": errors.table(dg)["rows"],
-                   "examples": errors.examples(dg)}
-        # the archivist agent: what each kind found means, against its catalogue
-        arch = archivist.review(degrees, s.get("rules_version"), job)
-        findings += arch["findings"]
+        # the inspector agent: every requirement read by its detectors, and what
+        # each kind found means against its catalogue (`inspector.py`)
+        ins = inspector.run(postings, s.get("rules_version"), job)
+        findings += ins["findings"]
 
     # The run's colour: how many of its requirements are estimated wrong.
     est = None
     if postings is not None:
-        est = error_estimate(postings, degrees, judged, bool(canaries and canaries["trusted"]))
+        est = error_estimate(postings, ins, judged, bool(canaries and canaries["trusted"]))
         if est["light"] in ("yellow", "red"):
             findings.append({"level": "errors", "light": est["light"], "code": "errors:estimated",
                              "what": f"about {est['share']:.1%} of {est['requirements']} requirements estimated "
@@ -543,8 +572,8 @@ def check(job: str, store=None, judge_url: str | None = None, reference: dict | 
     expl = None
     if postings is not None and explorer.enabled():
         try:
-            rejected = [k for k, d in archivist.latest_decisions(store).items() if d["decision"] == "reject"]
-            expl = explorer.explore(postings, job, explorer.vertex_client(), archivist.catalogue_with(store),
+            rejected = [k for k, d in inspector.latest_decisions(store).items() if d["decision"] == "reject"]
+            expl = explorer.explore(postings, job, explorer.vertex_client(), inspector.catalogue_with(store),
                                     rejected=rejected)
         except Exception as e:  # noqa: BLE001 - the agent never fails the check
             _log("WARNING", event="karimi_explorer_failed", job=job, error=type(e).__name__)
@@ -569,8 +598,8 @@ def check(job: str, store=None, judge_url: str | None = None, reference: dict | 
                                "judge": {k: v["share"] for k, v in judged.items()},
                                "canaries_missed": canaries["missed"] if canaries else None,
                                "errors": err,
-                               **run_detail(report, findings, judged, canaries, suspects, degrees),
-                               "curator": cur, "archivist": archivist.public(arch),
+                               **run_detail(report, findings, judged, canaries, suspects, ins),
+                               "curator": cur,
                                "error_estimate": est, "novelty": novelty,
                                "explorer": explorer.public(expl),
                                "rules_version": s.get("rules_version"), "dict_version": s.get("dict_version"),
@@ -580,7 +609,7 @@ def check(job: str, store=None, judge_url: str | None = None, reference: dict | 
     out = {"job": job, "checked": now(), "overall": overall, "findings": findings, "judge": judged,
            "canaries": canaries, "errors": err, "error_examples": err_examples,
            "error_estimate": est, "novelty": novelty,
-           "split_suspects": suspects, "degree_suspects": degrees, "curator": cur, "archivist": arch,
+           "split_suspects": suspects, "inspector": ins, "curator": cur,
            "explorer": expl, "retest_of": s.get("retest_of"), "baseline": baseline,
            "judge_model": JUDGE_NAME if judge_url else None, "judge_prompt": JUDGE_PROMPT if judge_url else None,
            "to_check": {k: len(v) for k, v in (report or {}).get("to_check", {}).items()},

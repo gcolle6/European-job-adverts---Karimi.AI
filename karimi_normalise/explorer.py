@@ -3,7 +3,7 @@
 The inspector's detectors find only the kinds someone already named
 (`errors.inspect`); batch 1 showed what that misses. The explorer reads the
 employer's item beside the requirements the run made of it, with the counting
-guide and the archivist's catalogue, and answers per item: fine, or each
+guide and the inspector's catalogue, and answers per item: fine, or each
 problem with the catalogue's id when it is a known kind and ``new`` when it is
 not, plus a short general pattern a person can turn into a detector.
 
@@ -33,7 +33,7 @@ from collections import defaultdict
 
 import requests
 
-from . import archivist
+from . import inspector
 
 AGENT = "explorer"
 PROMPT_VERSION = "x2"
@@ -88,7 +88,7 @@ Report only clear mistakes. When it is right, answer {"ok": true}.
 
 
 def system_prompt(entries: list[dict] | None = None) -> str:
-    known = "\n".join(f"- {e['id']}: {e['title']}" for e in (entries if entries is not None else archivist.catalogue())
+    known = "\n".join(f"- {e['id']}: {e['title']}" for e in (entries if entries is not None else inspector.catalogue())
                       if e.get("detector"))
     return f"{_RULES}\nKnown kinds of mistake:\n{known}\n\n{_ANSWER}"
 
@@ -229,7 +229,7 @@ def group(client: Client, problems: list[dict], entries: list[dict] | None = Non
     names them again instead of proposing them as new."""
     if not problems:
         return []
-    known = [e["id"] for e in (entries if entries is not None else archivist.catalogue())] + list(rejected)
+    known = [e["id"] for e in (entries if entries is not None else inspector.catalogue())] + list(rejected)
     lines = [f"{k}. [{p.get('stage', '')}] {p.get('what', '')} | pattern: {p.get('pattern', '')}"
              for k, p in enumerate(problems)]
     kinds = None
@@ -276,7 +276,7 @@ def explore(postings: list[dict], job: str, client: Client, entries: list[dict] 
             n: int = SAMPLE, rejected: list[str] = ()) -> dict:
     """One run: a sample read, the problems grouped into kinds. Private (with cases).
     ``entries``: the catalogue with the kinds a person confirmed
-    (`archivist.catalogue_with`); ``rejected``: the kinds a person turned down."""
+    (`inspector.catalogue_with`); ``rejected``: the kinds a person turned down."""
     items = sample(postings, job, n)
     answers = read(client, items, entries)
     problems, owner = [], []
@@ -316,7 +316,7 @@ def public(ex: dict | None) -> dict | None:
 def summary(runs: list[dict], last: int = 20, decided: dict[str, dict] | None = None) -> dict:
     """What the site shows: per run, what the explorer read and the kinds it found;
     the new ones are candidates a person confirms into the catalogue. ``decided``:
-    kind id -> its latest decision (`archivist.latest_decisions`), so a candidate
+    kind id -> its latest decision (`inspector.latest_decisions`), so a candidate
     already decided shows its decision, never who took it."""
     decided = decided or {}
     entries = []

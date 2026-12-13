@@ -22,7 +22,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("google.oauth2")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from karimi_normalise import archivist, dashboard  # noqa: E402
+from karimi_normalise import dashboard, inspector  # noqa: E402
 from karimi_normalise.store import jf, write_json  # noqa: E402
 
 LEAD = "lead@example.com"
@@ -93,13 +93,13 @@ def test_a_decision_is_written_and_the_catalogue_takes_it(api):
     mod, c = api
     bad = c.post("/v1/admin/explorer/decide", headers=_as("other"),
                  json={"job": JOB, "kind": "full_sentence_kept", "decision": "confirm"})
-    assert bad.status_code == 403 and not archivist.decisions(mod._store)
+    assert bad.status_code == 403 and not inspector.decisions(mod._store)
     assert c.post("/v1/admin/explorer/decide", headers=_as("good"),
                   json={"job": JOB, "kind": "invented", "decision": "confirm"}).status_code == 404
     r = c.post("/v1/admin/explorer/decide", headers=_as("good"),
                json={"job": JOB, "kind": "full_sentence_kept", "decision": "confirm", "note": "yes"})
     assert r.status_code == 200 and r.json()["decision"] == "confirm"
-    entry = next(e for e in archivist.catalogue_with(mod._store) if e["id"] == "full_sentence_kept")
+    entry = next(e for e in inspector.catalogue_with(mod._store) if e["id"] == "full_sentence_kept")
     assert entry["status"] == "open" and entry["confirmed"] and entry["detector"] is None
     m = dashboard.aggregate(mod._store, None, "")
     assert m["agents"]["explorer"]["entries"][0]["kinds"][0]["decision"] == "confirm"

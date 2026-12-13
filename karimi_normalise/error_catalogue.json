@@ -1,6 +1,219 @@
 {
-  "about": "The archivist's catalogue: every kind of error found so far, why it happened, what fixed it and what guards it. Edited by a person; the archivist reads it on every run (archivist.py). No requirement text from Karimi's postings except the short examples a person chose.",
-  "updated": "2026-12-02",
+  "about": "The inspector's catalogue: every kind of error found so far, why it happened, what fixed it and what guards it, and the detectors that watch for them on every run. Edited by a person; the inspector reads it on every run (inspector.py; errors.py holds the detectors' code). No requirement text from Karimi's postings except the short examples a person chose.",
+  "updated": "2026-12-13",
+  "detectors_about": "detector -> the stage and error it counts under, and the phrase the site shows. The order is the site's; which detector wins on a requirement is errors.inspector_flag's chain. A detector's own entry below has the same id.",
+  "detectors": {
+    "lead_punctuation": {
+      "stage": "splitting",
+      "error": "fragment",
+      "phrase": "it starts with a comma: a list cut on the wrong side"
+    },
+    "comma_in_key": {
+      "stage": "splitting",
+      "error": "merged",
+      "phrase": "a list of names left in one requirement"
+    },
+    "duplicate_key": {
+      "stage": "normalisation",
+      "error": "wrong_group",
+      "phrase": "two parts of one item read as the same requirement: a name or an object lost"
+    },
+    "edge_preposition": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "a preposition left at its edge ('on CPaaS', 'development for')"
+    },
+    "frame_left": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "a frame left in front of what is asked ('Interest in', 'programming with', 'popular')"
+    },
+    "language_as_skill": {
+      "stage": "normalisation",
+      "error": "wrong_group",
+      "phrase": "a language read as its level or as a skill ('C1', 'English understanding')"
+    },
+    "context_left": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "where or what for left in the requirement ('within a mission-critical environment')"
+    },
+    "name_not_taken": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "a name kept with a word that adds nothing ('SQL Domain')"
+    },
+    "bare_verb": {
+      "stage": "splitting",
+      "error": "fragment",
+      "phrase": "a verb alone, its object lost ('take')"
+    },
+    "names_in_extra": {
+      "stage": "splitting",
+      "error": "merged",
+      "phrase": "named examples set aside while the requirement names nothing"
+    },
+    "shared_tail_lost": {
+      "stage": "splitting",
+      "error": "fragment",
+      "phrase": "a word cut from the noun it shared ('national' beside 'EU financing mechanisms')"
+    },
+    "head_glued": {
+      "stage": "splitting",
+      "error": "over_split",
+      "phrase": "the item's first requirement glued in front of the others ('AI literacy automation')"
+    },
+    "verb_run_left": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "activities left in front of the object ('training and evaluating ML models')"
+    },
+    "roles_in_key": {
+      "stage": "splitting",
+      "error": "merged",
+      "phrase": "several roles left in one requirement ('Data Engineer or Data Scientist')"
+    },
+    "degree_not_read": {
+      "stage": "normalisation",
+      "error": "wrong_degree",
+      "phrase": "it names a degree, and the rules did not read it as one"
+    },
+    "degree_field_odd": {
+      "stage": "normalisation",
+      "error": "wrong_degree",
+      "phrase": "the degree's field holds another degree, an experience or a language"
+    },
+    "optional_head": {
+      "stage": "normalisation",
+      "error": "optional_kept",
+      "phrase": "it opens on 'desirable' or 'preferably', and only that word was kept"
+    },
+    "optional_tail": {
+      "stage": "normalisation",
+      "error": "optional_kept",
+      "phrase": "it still closes on 'is a plus', 'preferred' or the like"
+    },
+    "untranslated": {
+      "stage": "translation",
+      "error": "not_translated",
+      "phrase": "not English, and kept as written"
+    },
+    "translation_failed": {
+      "stage": "translation",
+      "error": "not_translated",
+      "phrase": "translated, and still not English"
+    },
+    "degree_higher_education": {
+      "stage": "normalisation",
+      "error": "wrong_degree",
+      "phrase": "'Higher education' with its fields, not read as a degree"
+    },
+    "optional_marker_unknown": {
+      "stage": "normalisation",
+      "error": "optional_kept",
+      "phrase": "it closes on 'as a plus', 'an added advantage' or another phrase the rules do not know"
+    },
+    "required_left": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "'required', 'mandatory' or 'a must' left in the requirement"
+    },
+    "or_similar_left": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "'or similar role', 'or equivalent' left in the requirement"
+    },
+    "level_left": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "a level ('Advanced', 'Intermediate') left in the requirement"
+    },
+    "object_in_extra": {
+      "stage": "normalisation",
+      "error": "object_lost",
+      "phrase": "the requirement left empty, what is asked set aside after a word the rules did not know"
+    },
+    "names_dropped": {
+      "stage": "splitting",
+      "error": "dropped",
+      "phrase": "names written before a category ('and frameworks like') left out"
+    },
+    "level_as_core": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "a level or kind word ('recent', 'extensive') read as what is asked"
+    },
+    "years_left": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "years written in a way the rules did not read ('1 year minimum')"
+    },
+    "availability_lost": {
+      "stage": "normalisation",
+      "error": "object_lost",
+      "phrase": "a willingness to travel or relocate reduced to the place"
+    },
+    "role_cut": {
+      "stage": "normalisation",
+      "error": "object_lost",
+      "phrase": "a role cut to its job word, seniority words read as roles ('Senior, Staff or Lead')"
+    },
+    "modes_left": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "how it is communicated left in the requirement ('written and verbal')"
+    },
+    "attitude_left": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "an attitude left in front of an object that stands alone ('keen eye for')"
+    },
+    "communication_skills": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "'skills' left after communication, a group of its own beside 'communication'"
+    },
+    "student_not_read": {
+      "stage": "normalisation",
+      "error": "wrong_degree",
+      "phrase": "a student written as one ('Student in ...'), not read as a degree"
+    },
+    "interest_crossed": {
+      "stage": "splitting",
+      "error": "over_split",
+      "phrase": "'Interest or experience with' read as two heads, one per name"
+    },
+    "soft_skill_ungrouped": {
+      "stage": "normalisation",
+      "error": "wrong_group",
+      "phrase": "a soft skill written another way, outside its group ('team spirit', 'analytical mindset')"
+    },
+    "names_slashed": {
+      "stage": "splitting",
+      "error": "merged",
+      "phrase": "two languages or tools joined by a slash, one requirement instead of two"
+    },
+    "named_tail_left": {
+      "stage": "splitting",
+      "error": "merged",
+      "phrase": "a second frame with its own names kept after the first ('X with experience in Y')"
+    },
+    "certification_key": {
+      "stage": "normalisation",
+      "error": "object_lost",
+      "phrase": "'certification' as the requirement, the certified name left aside"
+    },
+    "dot_lost": {
+      "stage": "normalisation",
+      "error": "word_kept",
+      "phrase": "the dot of a name lost, '.NET' filed as 'NET' beside '.NET'"
+    },
+    "or_other_left": {
+      "stage": "splitting",
+      "error": "fragment",
+      "phrase": "'or other languages' kept as a requirement with no name in it"
+    }
+  },
   "entries": [
     {
       "id": "degree_not_read",

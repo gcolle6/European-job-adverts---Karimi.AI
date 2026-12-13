@@ -1,6 +1,7 @@
-"""The archivist agent and the inspector's detectors added 2026-11-16.
+"""The inspector agent: its detectors (added 2026-11-16 and after) and its catalogue,
+one agent since 2026-12-13 (it was two: the inspector and the archivist).
 
-    python -m pytest tests/test_archivist.py
+    python -m pytest tests/test_inspector.py
 
 Detector cases are batch 1 as the API returned it under rules 0.4.1, the
 development batch; each has its control.
@@ -8,6 +9,7 @@ development batch; each has its control.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -16,7 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from karimi_normalise import archivist, errors  # noqa: E402
+from karimi_normalise import errors, inspector  # noqa: E402
 
 
 def _r(**kw):
@@ -89,9 +91,9 @@ def test_higher_education_is_a_degree_the_rules_miss():
 
 
 def test_every_detector_has_its_catalogue_entry():
-    known = archivist.by_detector()
+    known = inspector.by_detector()
     assert set(errors.INSPECTOR_DETECTORS) <= set(known)
-    for e in archivist.catalogue():
+    for e in inspector.catalogue():
         assert e["status"] in ("open", "resolved") and e["title"] and e["cause"]
         assert e["status"] == "open" or e["resolved_in"], e["id"]
         if e.get("guard"):
@@ -113,20 +115,82 @@ def _inspected(rows):
                          for c, _ in rows]}
 
 
-def test_the_archivist_reads_a_known_kind_by_the_rules_that_made_the_run():
-    rv = archivist.review(_inspected([("fixed", 4)]), "0.4.1", entries=ENTRIES)
+def test_a_known_kind_is_read_by_the_rules_that_made_the_run():
+    rv = inspector.review(_inspected([("fixed", 4)]), "0.4.1", entries=ENTRIES)
     assert rv["found"][0]["verdict"] == "fixed_later" and not rv["findings"]
-    rv = archivist.review(_inspected([("fixed", 2)]), "0.4.2", entries=ENTRIES)
+    rv = inspector.review(_inspected([("fixed", 2)]), "0.4.2", entries=ENTRIES)
     assert rv["found"][0]["verdict"] == "residual"
-    rv = archivist.review(_inspected([("fixed", 9)]), "0.4.2", entries=ENTRIES)    # 0.9% > 3 x 0.1%
+    rv = inspector.review(_inspected([("fixed", 9)]), "0.4.2", entries=ENTRIES)    # 0.9% > 3 x 0.1%
     assert rv["found"][0]["verdict"] == "recurs" and rv["findings"][0]["light"] == "yellow"
     assert rv["proposals"][0]["id"] == "fixed"
 
 
-def test_the_archivist_proposes_and_never_publishes_text():
-    rv = archivist.review(_inspected([("open", 3), ("nobody_named_it", 1)]), "0.4.2", "job1", entries=ENTRIES)
+def test_the_inspector_proposes_and_never_publishes_text():
+    rv = inspector.review(_inspected([("open", 3), ("nobody_named_it", 1)]), "0.4.2", "job1", entries=ENTRIES)
     assert [f["verdict"] for f in rv["found"]] == ["open", "unknown"]
     draft = rv["proposals"][0]["draft"]
     assert "karimi/atomise.py" in draft and "do this" in draft and "('QQZ', [...])" in draft
-    pub = archivist.public(rv)
+    pub = inspector.public(rv)
     assert pub["proposals"] == ["open"] and "QQZ" not in str(pub["found"])
+
+
+def test_each_kind_is_written_once_in_the_catalogue():
+    # the detectors' stage, error and phrase come from the catalogue; nothing in
+    # errors.py restates them, and every detector has its own entry
+    raw = json.loads(inspector.CATALOGUE.read_text(encoding="utf-8"))
+    assert list(errors.INSPECTOR_DETECTORS) == list(raw["detectors"])
+    ids = {e["id"] for e in raw["entries"]}
+    for k, d in raw["detectors"].items():
+        assert errors.INSPECTOR_DETECTORS[k] == (d["stage"], d["error"])
+        assert errors.CAUSES[k] == d["phrase"] and k in ids, k
+        assert d["error"] in errors.ERRORS[(d["stage"], "requirement")], k
+
+
+def test_a_detector_reads_its_own_entry_not_the_last_one():
+    entries = [{"id": "tail", "detector": "tail", "status": "open", "resolved_in": None},
+               {"id": "tail_later", "detector": "tail", "status": "resolved", "resolved_in": "0.4.11"},
+               {"id": "other_later", "detector": "other", "status": "resolved", "resolved_in": "0.4.9"},
+               {"id": "other_last", "detector": "other", "status": "resolved", "resolved_in": "0.4.17"}]
+    known = inspector.by_detector(entries)
+    assert known["tail"]["id"] == "tail"                 # open, as written for it
+    assert known["other"]["id"] == "other_later"         # no own entry: the first
+
+
+def test_a_run_and_the_lines_from_before_the_merge_read_the_same():
+    postings = [{"requirements": [
+        {"item_idx": 0, "item": "BA/BS Degree in STEM", "atom": "BA/BS Degree in STEM", "space": "",
+         "core": "BA/BS Degree in STEM", "key": "BA/BS Degree in STEM"},
+        {"item_idx": 1, "item": "Python", "atom": "Python", "space": "", "core": "Python", "key": "Python"}]}]
+    ins = inspector.run(postings, "0.4.20", "job1")
+    assert ins["of"]["requirements"] == 2 and ins["rows"][0]["cause"] == "degree_not_read"
+    assert ins["found"][0]["id"] == "degree_not_read" and ins["examples"]
+    pub = inspector.public(ins)
+    assert "BA/BS" not in str(pub) and inspector.public(pub) == pub
+    assert inspector.stored({"inspector": pub}) == pub
+    # a line of 2026-12-12: the counts under `degree_suspects`, the verdicts under `archivist`
+    old = {"degree_suspects": {"agent": "inspector", "of": ins["of"], "rows": ins["rows"]},
+           "archivist": {"agent": "archivist", "of": ins["of"], "proposals": [],
+                         "found": [{k: f[k] for k in ("id", "count", "verdict")} for f in ins["found"]]}}
+    assert inspector.stored(old) == pub
+    assert inspector.stored({"degree_suspects": old["degree_suspects"]})["rows"] == pub["rows"]
+    assert inspector.stored({}) is None
+    s = inspector.summary([{"job": "a", **old}, {"job": "b", "inspector": pub}])
+    assert s["runs"] == 2 and s["totals"]["degree_not_read"] == 2
+    entry = next(e for e in s["catalogue"] if e["id"] == "degree_not_read")
+    assert entry["seen"]["runs"] == 2 and entry["seen"]["last_job"] == "b"
+    card = next(d for d in s["detectors"] if d["key"] == "degree_not_read")
+    assert card["resolved_in"] == "0.4.4" and card["kinds"] >= 2 and card["last_fixed_in"]
+
+
+def test_each_detector_is_measured_against_a_review():
+    reqs = [{"item_idx": 0, "item": "BA/BS Degree in STEM", "atom": "BA/BS Degree in STEM", "space": "",
+             "core": "BA/BS Degree in STEM", "key": "k1"},
+            {"item_idx": 1, "item": "Python", "atom": "Python", "space": "", "core": "Python", "key": "k2"}]
+    postings = [{"id": 7, "requirements": reqs}, {"id": 7, "requirements": reqs}]   # sent twice: counted once
+    sample = [{"n": 1, "posting": 7, "item_idx": 0}, {"n": 2, "posting": 7, "item_idx": 1},
+              {"n": 3, "posting": 7, "item_idx": 1}]
+    m = inspector.measure(postings, sample, {1: "incorrect", 2: "incorrect", 3: "correct"})
+    assert (m["labelled"], m["wrong"], m["requirements"], m["found_any"]) == (3, 2, 2, 1)
+    row = m["detectors"][0]
+    assert row == {"detector": "degree_not_read", "fired": 1, "right": 1, "precision": 1.0, "recall": 0.5,
+                   "volume": 1}

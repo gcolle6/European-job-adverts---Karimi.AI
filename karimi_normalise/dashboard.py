@@ -12,10 +12,9 @@ from __future__ import annotations
 
 import json
 
-from .archivist import catalogue_with, latest_decisions
+from . import inspector
 from .check import ERROR_RED, ERROR_YELLOW
-from .archivist import public as archivist_public
-from .archivist import summary as archivist_summary
+from .inspector import catalogue_with, latest_decisions
 from .explorer import public as explorer_public
 from .explorer import summary as explorer_summary
 from .review import summary as review_summary
@@ -78,8 +77,8 @@ def _error_table(counts: dict, of: dict, runs: int, split: dict | None) -> dict:
 
 _RUN = ("job", "checked", "source", "state", "overall", "postings", "requirements", "seconds", "lights", "judge",
         "canaries_missed", "rules_version", "dict_version")
-_DETAIL = ("signals", "findings", "judge_detail", "canaries", "split_suspects", "degree_suspects", "to_check",
-           "curator", "archivist", "explorer", "error_estimate", "novelty")
+_DETAIL = ("signals", "findings", "judge_detail", "canaries", "split_suspects", "to_check",
+           "curator", "explorer", "error_estimate", "novelty")
 
 
 def _with_texts(rows: list[dict] | None) -> list[dict]:
@@ -97,7 +96,8 @@ def _run(store, r: dict) -> dict:
     only counts and codes. Splitting suspects are where to look, not errors
     (`errors.py`), and the site says so."""
     out = {k: r.get(k) for k in _RUN}
-    detail = {k: r.get(k) for k in _DETAIL}
+    # the inspector: one block, read from either age of line (`inspector.stored`)
+    detail = {**{k: r.get(k) for k in _DETAIL}, "inspector": inspector.stored(r)}
     if r.get("signals") is None and r.get("job") and r.get("state") == "done":
         from .check import run_detail
         from .store import jf, read_json
@@ -105,13 +105,13 @@ def _run(store, r: dict) -> dict:
         c = read_json(store, jf(r["job"], "check.json")) or {}
         detail = {**run_detail(read_json(store, jf(r["job"], "report.json")), c.get("findings") or [],
                                c.get("judge"), c.get("canaries"), c.get("split_suspects"),
-                               c.get("degree_suspects")),
-                  "curator": c.get("curator"), "archivist": archivist_public(c.get("archivist")),
+                               inspector.stored(c)),
+                  "curator": c.get("curator"),
                   "explorer": explorer_public(c.get("explorer")),
                   "error_estimate": c.get("error_estimate"), "novelty": c.get("novelty")}
     e = r.get("errors")
     out.update(detail, errors={"of": e.get("of"), "rows": _with_texts(e.get("rows"))} if e else None)
-    for k in ("split_suspects", "degree_suspects"):
+    for k in ("split_suspects", "inspector"):
         if out.get(k):
             out[k] = {**out[k], "rows": _with_texts(out[k].get("rows"))}
     return _colour_rule(_too_small(out))
@@ -173,29 +173,6 @@ def _colour_rule(r: dict) -> dict:
 
 
 PENDING_HOURS = 24
-
-
-def _inspector(runs: list[dict]) -> dict:
-    """The inspector agent's log: per run, what each of its detectors found, and
-    the rules version each kind was fixed in (the archivist's catalogue). Counts
-    and codes only."""
-    from .archivist import by_detector
-    from .errors import CAUSES, INSPECTOR, INSPECTOR_DETECTORS
-
-    resolved = {k: e.get("resolved_in") if e["status"] == "resolved" else None for k, e in by_detector().items()}
-    entries, totals = [], {k: 0 for k in INSPECTOR_DETECTORS}
-    for r in runs:
-        d = r.get("degree_suspects")
-        if not d:
-            continue
-        found = {row["cause"]: row["count"] for row in d.get("rows") or []}
-        for k, n in found.items():
-            totals[k] = totals.get(k, 0) + n
-        entries.append({"job": r.get("job"), "checked": r.get("checked"), "rules_version": r.get("rules_version"),
-                        "requirements": (d.get("of") or {}).get("requirements"), "found": found})
-    return {"agent": INSPECTOR, "runs": len(entries), "totals": totals,
-            "detectors": [{"key": k, "text": CAUSES[k], "resolved_in": resolved.get(k)} for k in INSPECTOR_DETECTORS],
-            "entries": entries[-20:][::-1]}
 
 
 def _curator(store) -> dict | None:
@@ -339,8 +316,9 @@ def aggregate(store, quality: dict | None, dict_version: str, judge_reference: d
         },
         "judge": {k: {"runs": len(v), "mean_flagged_share": round(sum(v) / len(v), 4)} for k, v in judge.items()},
         "errors": _error_table(errors, of, with_errors, (quality or {}).get("split_errors")),
-        "agents": {"curator": _curator(store), "inspector": _inspector(runs), "publisher": _publisher(store),
-                   "archivist": archivist_summary(runs, catalogue_with(store)),
+        # the inspector holds the catalogue since 2026-12-13: no `archivist` agent
+        "agents": {"curator": _curator(store), "inspector": inspector.summary(runs, catalogue_with(store)),
+                   "publisher": _publisher(store),
                    "explorer": explorer_summary(runs, decided=latest_decisions(store))},
         "runs": [r for r in pending if not r.get("retest_of")]
         + [{**_run(store, r), "retest": _retest(retests[r["job"]]) if r.get("job") in retests else None}

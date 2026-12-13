@@ -267,9 +267,9 @@ def admin_me(request: Request) -> dict:
 def admin_explorer(request: Request, last: int = 20) -> dict:
     """The explorer's kinds of the latest runs, with their cases, and what was decided."""
     _admin(request)
-    from . import archivist
+    from . import inspector
 
-    decided = archivist.latest_decisions(_store)
+    decided = inspector.latest_decisions(_store)
     lines = [json.loads(x) for x in (_store.read_text(check.HISTORY) or "").splitlines() if x.strip()]
     runs = []
     for r in [x for x in lines if x.get("explorer")][-last:][::-1]:
@@ -284,14 +284,14 @@ def admin_explorer(request: Request, last: int = 20) -> dict:
 
 @app.post("/v1/admin/explorer/decide")
 def admin_decide(d: Decision, request: Request) -> dict:
-    """Confirm or turn down one of the explorer's kinds; written to the archivist's log."""
+    """Confirm or turn down one of the explorer's kinds; written to the inspector's log."""
     email = _admin(request)
-    from . import archivist
+    from . import inspector
 
     if not _JOB_ID.match(d.job):
         raise HTTPException(400, "not a job id")
     try:
-        out = archivist.decide(_store, d.job, d.kind, d.decision, email, d.note)
+        out = inspector.decide(_store, d.job, d.kind, d.decision, email, d.note)
     except KeyError as e:
         raise HTTPException(404, str(e)) from None
     print(json.dumps({"severity": "INFO", "event": "karimi_admin_decision", "job": d.job, "kind": d.kind,

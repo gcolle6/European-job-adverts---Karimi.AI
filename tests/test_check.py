@@ -99,6 +99,10 @@ def test_judge_that_disagrees_makes_the_run_red(tmp_path, monkeypatch):
     assert out["judge"]["group"]["light"] == "red"                  # the test against the reference, kept
     assert out["judge"]["group"]["flagged"] == out["judge"]["group"]["answered"] == 15
     assert json.loads(store.read_text(jf("aaaaaaaaaaaaaaaa", "check.json")))["overall"] == "red"
+    # the judge also read the review's own items (2026-12-13): 30 items, one pair each, all rejected
+    rj = json.loads(store.read_text("reviews/aaaaaaaaaaaaaaaa/judge.json"))
+    assert len(rj["items"]) == 30 and all(s == {"pairs": 1, "different": 1} for s in rj["items"].values())
+    assert rj["model"] == check.JUDGE_NAME and "data" not in json.dumps(rj["items"])
 
 
 def test_the_reason_is_asked_only_where_the_verdict_is_different(tmp_path, monkeypatch):
@@ -198,6 +202,7 @@ def test_judge_that_misses_the_planted_pairs_is_not_read(tmp_path, monkeypatch, 
     out = check.check("ffffffffffffffff", store, judge_url="http://judge", reference=ref)
     assert out["overall"] == "yellow"
     assert {f["code"] for f in out["findings"]} == {"judge:canaries"}
+    assert not store.exists("reviews/ffffffffffffffff/judge.json")     # an untrusted judge is not measured
     assert {v["light"] for v in out["judge"].values()} == {"grey"}
     assert out["canaries"]["missed"] > check.CANARY_MAX_MISSES
     logged = [json.loads(x) for x in capsys.readouterr().out.splitlines() if x.startswith("{")]
@@ -305,11 +310,11 @@ def test_the_inspector_reaches_the_run_and_the_log(tmp_path):
     check.check("dddddddddddddddd", store)
     out = dashboard.aggregate(store, None, "0.1.0")
     run = out["runs"][0]
-    assert run["degree_suspects"]["of"]["requirements"] >= 1
+    assert run["inspector"]["of"]["requirements"] >= 1 and "degree_suspects" not in run
     log = out["agents"]["inspector"]
     assert log["runs"] == 1 and log["entries"][0]["job"] == "dddddddddddddddd"
     assert {d["key"] for d in log["detectors"]} == set(errors.INSPECTOR_DETECTORS)
-    assert out["agents"]["archivist"]["entries"]
+    assert log["catalogue"] and "archivist" not in out["agents"]
 
 
 def test_a_run_shows_before_its_check(tmp_path):

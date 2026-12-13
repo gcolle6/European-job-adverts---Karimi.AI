@@ -976,6 +976,32 @@ Format: version · date · what changed · how it was measured.
   system administration`, `Concepts and Tools like Selenium`, a version
   already in a bracket, `work effectively` left alone), each now a control
   in `tests/test_rules_0420.py`. 1,325 tests.
+  Then (2026-12-13, rules unchanged): **the inspector and the archivist are
+  one agent** (`inspector.py`; the user's call of 2026-11-19, made then).
+  Each kind of error is written once: the detectors' stage, error and phrase
+  moved from `errors.INSPECTOR_DETECTORS` and `errors.CAUSES` into the
+  catalogue's `detectors` section, which `errors.py` reads. A detector shared
+  by several kinds now reads its verdict from its own entry: until then the
+  last entry in the file won, so `shared_tail_lost`, open, read `residual`
+  through a later kind. A run's check writes one `inspector` block (counts,
+  cases, verdicts, proposals) where it wrote `degree_suspects` and
+  `archivist`; the history line carries its public part; older lines are read
+  through `inspector.stored`. The per-detector measure against a review moved
+  from `New project/score_review_detectors.py` into `inspector.measure`
+  (same rows on batch 7's review). 1,342 tests.
+  Then (2026-12-13, rules unchanged): **the judge is measured against the
+  person's review**. Calibrated once on 74 software pairs (2026-11-05) and
+  about two points of every run's colour, it had never been read against a
+  review. The check now asks it every decision by similarity inside the
+  review's own 100 items (`check.review_pairs`; one question asked once
+  across the tasks), kept as counts in `reviews/<job>/judge.json`, and the
+  review scores it (`review.measure_judge`: precision; recall on the wrong
+  items holding such a decision). Measured on the 16 reviews already made
+  (`New project/score_review_judge.py`, the local judge): 0.30 / 0.16 — and
+  not a measure of the judge, because the review showed `atom -> key` and
+  never where a key was placed (`Temenos` beside `Meraki` looked right). The
+  sample now carries `placed` / `placed_with`, the page shows them, and the
+  judge is read only on samples that do. 1,345 tests.
 
 ## Dictionary
 

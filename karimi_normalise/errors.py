@@ -33,12 +33,18 @@ job's private `check.json` and never to the history or the site.
 
 from __future__ import annotations
 
+import json
 import re
 import unicodedata
 from collections import Counter, defaultdict
+from pathlib import Path
 
 from karimi import config
 from karimi.requirements import _BARE_FILLER, _RELATIONAL_HEADS, _STILL_COMPOUND_RE
+
+# The inspector's catalogue (`inspector.py`): the one place an error kind is described.
+CATALOGUE = Path(__file__).resolve().parent / "error_catalogue.json"
+_CATALOGUE = json.loads(CATALOGUE.read_text(encoding="utf-8"))
 
 
 # What went wrong, per stage and object.
@@ -85,56 +91,11 @@ CAUSES = {
     "no_shared_word": "different things with no word in common",
     "same_job_word": "same job word, different specialty",
     "different_job_word": "a different job word",
-    "degree_not_read": "it names a degree, and the rules did not read it as one",
-    "degree_field_odd": "the degree's field holds another degree, an experience or a language",
-    "optional_head": "it opens on 'desirable' or 'preferably', and only that word was kept",
-    "optional_tail": "it still closes on 'is a plus', 'preferred' or the like",
-    "untranslated": "not English, and kept as written",
-    "translation_failed": "translated, and still not English",
-    "degree_higher_education": "'Higher education' with its fields, not read as a degree",
-    "optional_marker_unknown": "it closes on 'as a plus', 'an added advantage' or another phrase the rules do not know",
-    "required_left": "'required', 'mandatory' or 'a must' left in the requirement",
-    "or_similar_left": "'or similar role', 'or equivalent' left in the requirement",
-    "level_left": "a level ('Advanced', 'Intermediate') left in the requirement",
-    "lead_punctuation": "it starts with a comma: a list cut on the wrong side",
-    "comma_in_key": "a list of names left in one requirement",
-    "duplicate_key": "two parts of one item read as the same requirement: a name or an object lost",
-    "edge_preposition": "a preposition left at its edge ('on CPaaS', 'development for')",
-    "frame_left": "a frame left in front of what is asked ('Interest in', 'programming with', 'popular')",
-    "language_as_skill": "a language read as its level or as a skill ('C1', 'English understanding')",
-    "context_left": "where or what for left in the requirement ('within a mission-critical environment')",
-    "name_not_taken": "a name kept with a word that adds nothing ('SQL Domain')",
-    "bare_verb": "a verb alone, its object lost ('take')",
-    "names_in_extra": "named examples set aside while the requirement names nothing",
-    "shared_tail_lost": "a word cut from the noun it shared ('national' beside 'EU financing mechanisms')",
-    "head_glued": "the item's first requirement glued in front of the others ('AI literacy automation')",
-    "verb_run_left": "activities left in front of the object ('training and evaluating ML models')",
-    "roles_in_key": "several roles left in one requirement ('Data Engineer or Data Scientist')",
-    # rules 0.4.7, from our reading of batch 5
-    "object_in_extra": "the requirement left empty, what is asked set aside after a word the rules did not know",
-    "names_dropped": "names written before a category ('and frameworks like') left out",
-    # rules 0.4.7, from the user's review of batch 5
-    "level_as_core": "a level or kind word ('recent', 'extensive') read as what is asked",
-    "years_left": "years written in a way the rules did not read ('1 year minimum')",
-    "availability_lost": "a willingness to travel or relocate reduced to the place",
-    "role_cut": "a role cut to its job word, seniority words read as roles ('Senior, Staff or Lead')",
-    # rules 0.4.8, from the user's review of batch 6
-    "modes_left": "how it is communicated left in the requirement ('written and verbal')",
-    "attitude_left": "an attitude left in front of an object that stands alone ('keen eye for')",
-    # rules 0.4.9, from our reading of batch 7
-    "communication_skills": "'skills' left after communication, a group of its own beside 'communication'",
-    "student_not_read": "a student written as one ('Student in ...'), not read as a degree",
-    "interest_crossed": "'Interest or experience with' read as two heads, one per name",
-    # rules 0.4.10, from the user's review of batch 8
-    "soft_skill_ungrouped": "a soft skill written another way, outside its group ('team spirit', 'analytical mindset')",
-    "names_slashed": "two languages or tools joined by a slash, one requirement instead of two",
-    "named_tail_left": "a second frame with its own names kept after the first ('X with experience in Y')",
-    "certification_key": "'certification' as the requirement, the certified name left aside",
-    # rules 0.4.17, from our reading of batch 14
-    "dot_lost": "the dot of a name lost, '.NET' filed as 'NET' beside '.NET'",
-    "or_other_left": "'or other languages' kept as a requirement with no name in it",
     "other": "no rule names it",
 }
+# The detectors' phrases come from the catalogue, where each kind is written once
+# (`error_catalogue.json`, `detectors`): the inspector's causes are its detectors.
+CAUSES.update({k: v["phrase"] for k, v in _CATALOGUE["detectors"].items()})
 
 
 
@@ -225,8 +186,7 @@ def split_suspects(postings: list[dict], examples: int = 3) -> dict:
 # same kinds. Unlike the shape rules above they test a property, not a
 # guess: an atom that opens on a degree and is not education was not read,
 # and a field that is itself a degree, an experience or a language is not a
-# field. Detected only — a fix is a rules version (the archivist's catalogue).
-INSPECTOR = "inspector"
+# field. Detected only — a fix is a rules version (the inspector's catalogue).
 DEGREE_DETECTORS = ["degree_not_read", "degree_field_odd"]
 # Since rules 0.4.2 also the degree names and the words in front that the
 # first batch of new postings showed unread (`BA/BS Degree in STEM`, `HBO or
@@ -265,7 +225,7 @@ def degree_flag(r: dict) -> str | None:
 # agent caught, found by hand: how much it is wanted left in the requirement
 # (`Python is a plus`; `Desirable experience in design` read as `Desirable`)
 # and items left in another language. Each detector has its entry in the
-# archivist's catalogue (`error_catalogue.json`), which says what it is, why,
+# inspector's catalogue (`error_catalogue.json`), which says what it is, why,
 # and whether a rules version fixed it.
 _MARK = (r"desirable|advantageous|preferred|preferable|preferably|optional|optionally|beneficial|"
          r"nice[\s-]to[\s-]have|a\s+(?:big\s+|huge\s+)?plus|plus|bonus|ideally|an?\s+advantage")
@@ -404,57 +364,10 @@ _FRAME_LEFT_RE = re.compile(
     r"^(?:spirit|sense|wide\s+range|breadth)\s+(?:of|to)\b|^easy\s+\w+\s+with\b", re.I)
 
 
-INSPECTOR_DETECTORS = {
-    # detector -> (stage, error kind), in the order the first that fires is taken
-    "lead_punctuation": ("splitting", "fragment"),
-    "comma_in_key": ("splitting", "merged"),
-    "duplicate_key": ("normalisation", "wrong_group"),
-    "edge_preposition": ("normalisation", "word_kept"),
-    "frame_left": ("normalisation", "word_kept"),
-    "language_as_skill": ("normalisation", "wrong_group"),
-    "context_left": ("normalisation", "word_kept"),
-    "name_not_taken": ("normalisation", "word_kept"),
-    "bare_verb": ("splitting", "fragment"),
-    "names_in_extra": ("splitting", "merged"),
-    "shared_tail_lost": ("splitting", "fragment"),
-    "head_glued": ("splitting", "over_split"),
-    "verb_run_left": ("normalisation", "word_kept"),
-    "roles_in_key": ("splitting", "merged"),
-    "degree_not_read": ("normalisation", "wrong_degree"),
-    "degree_field_odd": ("normalisation", "wrong_degree"),
-    "optional_head": ("normalisation", "optional_kept"),
-    "optional_tail": ("normalisation", "optional_kept"),
-    "untranslated": ("translation", "not_translated"),
-    "translation_failed": ("translation", "not_translated"),
-    "degree_higher_education": ("normalisation", "wrong_degree"),
-    "optional_marker_unknown": ("normalisation", "optional_kept"),
-    "required_left": ("normalisation", "word_kept"),
-    "or_similar_left": ("normalisation", "word_kept"),
-    "level_left": ("normalisation", "word_kept"),
-    # rules 0.4.7, from our reading of batch 5 (`New project/PIANO_SVILUPPO.md`)
-    "object_in_extra": ("normalisation", "object_lost"),
-    "names_dropped": ("splitting", "dropped"),
-    # rules 0.4.7, from the user's review of batch 5
-    "level_as_core": ("normalisation", "word_kept"),
-    "years_left": ("normalisation", "word_kept"),
-    "availability_lost": ("normalisation", "object_lost"),
-    "role_cut": ("normalisation", "object_lost"),
-    # rules 0.4.8, from the user's review of batch 6
-    "modes_left": ("normalisation", "word_kept"),
-    "attitude_left": ("normalisation", "word_kept"),
-    # rules 0.4.9, from our reading of batch 7
-    "communication_skills": ("normalisation", "word_kept"),
-    "student_not_read": ("normalisation", "wrong_degree"),
-    "interest_crossed": ("splitting", "over_split"),
-    # rules 0.4.10, from the user's review of batch 8
-    "soft_skill_ungrouped": ("normalisation", "wrong_group"),
-    "names_slashed": ("splitting", "merged"),
-    "named_tail_left": ("splitting", "merged"),
-    "certification_key": ("normalisation", "object_lost"),
-    # rules 0.4.17, from our reading of batch 14
-    "dot_lost": ("normalisation", "word_kept"),
-    "or_other_left": ("splitting", "fragment"),
-}
+# detector -> (stage, error kind). Written once, in the catalogue (`error_catalogue.json`,
+# `detectors`), beside the kinds each detector watches; which detector wins on a
+# requirement is `inspector_flag`'s chain below, not this order.
+INSPECTOR_DETECTORS = {k: (v["stage"], v["error"]) for k, v in _CATALOGUE["detectors"].items()}
 
 
 # Rules 0.4.6, from the user's review of batch 4 (2026-11-18): 37 of 100 wrong,
