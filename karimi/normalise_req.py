@@ -1950,6 +1950,12 @@ def decompose(text: str) -> dict:
             rest = re.sub(rf"\s*{re.escape(runs[0])}\s*", " ", out["core"]).strip(" ,.:;-")
             out["core"] = runs[0]
             out["extra"] = " ".join(x for x in (out["extra"], rest) if x)
+        # The curator agent's joins a person kept (rules 0.4.21): what the join
+        # takes off the name, a version or a generic word, goes to `extra`.
+        join = CURATOR_JOINS.get(canon(out["core"]))
+        if join:
+            out["core"] = join[0]
+            out["extra"] = " ".join(x for x in (out["extra"], join[1]) if x)
         # Product names written several ways (`Golang`, `PowerBI`, `MS Office`):
         # one spelling, from a closed list (`ALIASES`). Then what names nothing.
         out["core"] = soft_group(ALIASES.get(canon(out["core"]), out["core"]))
@@ -2107,6 +2113,21 @@ ALIASES = {
     "independent decision making": "autonomy", "make decisions independently": "autonomy",
     "the ability to make independent decision": "autonomy", "identify analytical thinking": "analytical thinking",
     "problem-solving thinking": "problem-solving", "problem solving thinking": "problem-solving",
+}
+# Rules 0.4.21 (the user, 2026-12-14): the curator agent joined, after each run, a
+# spelling the run left unplaced to a requirement the dictionary knew (`Java 11+` to
+# `Java`), and the judge confirmed nearly everything, wrong joins too (`Communicative
+# English (B2+)` to `B2+`). The agent was removed; a person read its 33 standing joins
+# (`New project/curator_aliases_review.py`), kept 27, and the ones the rules of 0.4.20
+# do not already make are written here, a closed list like `ALIASES`. Keys are `canon`
+# forms of the core as it reaches this step; the value is (the name, what goes to `extra`).
+CURATOR_JOINS = {
+    "java 11+": ("Java", "11+"), "java 24+": ("Java", "24+"), "python 3+": ("Python", "3+"),
+    "react 18": ("React", "18"), "react 19": ("React", "19"), "mysql 8": ("MySQL", "8"),
+    "openshift 4": ("OpenShift", "4"), "oracle 12.1": ("Oracle", "12.1"), "spring 6.x": ("Spring", "6.x"),
+    "suitescript 2.x": ("SuiteScript", "2.x"), "typescript 5": ("TypeScript", "5"), "wi fi 5": ("Wi-Fi", "5"),
+    "data/ai service": ("data/AI", "services"), "ecommerce environment": ("eCommerce", "environment"),
+    "grpc service": ("gRPC", "services"), "llm platform": ("LLM", "platforms"),
 }
 # One group per soft skill, however it is written (the user, 2026-11-24): working
 # independently is autonomy; collaborative, team spirit, team player and working in a

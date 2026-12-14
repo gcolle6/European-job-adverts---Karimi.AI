@@ -5,6 +5,8 @@
 #   sh deploy/send_batch.sh base         # the dictionary's base: 8,595 postings, no check, no explorer
 #   sh deploy/send_batch.sh 1            # the 1,000 postings after the dictionary's base
 #   sh deploy/send_batch.sh 1 0.4.21     # and stop if the API is not on rules 0.4.21
+#   sh deploy/send_batch.sh base1 0.4.21 # the base's first half again, as a CHECKED run
+#   sh deploy/send_batch.sh base2 0.4.21 # and its second half
 #
 # From 2026-12-09 only strategy and consulting adverts are sent (the user). One
 # fixed order of europe_strategy_consulting_jobs.json (seed 20261209, the
@@ -27,6 +29,15 @@
 # tasks, ~25 minutes, where this machine took hours. A base job is processed and
 # nothing else (`api.JobOptions.base`); the client refuses an API that does not
 # know it. Its results are what extend_dictionary.py extends 0.4.9 with.
+#
+# `base1` and `base2` (2026-12-14, the user: "perché non ritestiamo il lotto base
+# per intero, in due batch?"): the base was processed to build the dictionary and
+# never checked: no inspector, judge, lens or review read it. Sent again as two
+# ordinary runs (4,298 + 4,297), each is checked and can be reviewed. Splitting,
+# keys and translation are measured as on any batch; the PLACEMENT is not: the
+# dictionary learnt these very adverts, so few keys are placed by similarity and
+# the judge's share reads better than on unseen adverts. Explore counts each
+# advert once, the first time it is seen, so they are not counted twice.
 set -eu
 N="${1:?batch number, 1 or 2, or base}"
 RULES="${2:-}"
@@ -42,11 +53,15 @@ case "$N" in
     base) OFFSET=0;                 SIZE=$BASE; FLAGS="--base" ;;
     1) OFFSET=$BASE;                SIZE=1000 ;;
     2) OFFSET=$((BASE + 1000));     SIZE=3297 ;;
-    *) echo "batch $N: only base, 1 and 2 are planned (4,297 postings after the base)"; exit 1 ;;
+    base1) OFFSET=0;                SIZE=4298 ;;
+    base2) OFFSET=4298;             SIZE=$((BASE - 4298)) ;;
+    *) echo "batch $N: only base, 1, 2, base1 and base2 are planned"; exit 1 ;;
 esac
 cd "$(dirname "$0")/.."
 if [ "$N" = base ]; then
     OUT="New project/output/strategy/base_job"
+elif [ "$N" = base1 ] || [ "$N" = base2 ]; then
+    OUT="New project/output/strategy_postings/${N}"
 else
     OUT="New project/output/strategy_postings/batch_$(printf %02d "$N")"
 fi

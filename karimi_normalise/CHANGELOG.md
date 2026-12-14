@@ -1026,6 +1026,21 @@ Format: version · date · what changed · how it was measured.
   `New project/curator_aliases_review.py`); the dictionary no longer reads
   `curator/aliases.jsonl` and its version loses the `+aN`. ⚠️ Released with
   0.4.21, never before: without it the standing joins fall back to `nuovo`.
+- **0.4.21** · 2026-12-14 · the curator agent's joins a person kept become
+  rules (`normalise_req.CURATOR_JOINS`), with the agent's removal above. Its 33
+  standing joins (the log's copy of 2026-12-10) were read by the user with a
+  suggestion each: 27 kept, 2 dropped (`Communicative English (B2+)` -> `B2+`,
+  `.NET development experience (C#, ASP.NET MVC)` losing both names), 4 left
+  out unconfirmed (`CSV`, `SRE`, `directory` twice). Of the 27, the rules of
+  0.4.20 already make 11 (`EDA tools` -> EDA, `CI/CD`, `SAFe`, `M365` ->
+  Microsoft 365...); the other 16 are a closed list, what the join takes off (a
+  version, `services`, `platforms`, `environment`) going to `extra`: `Java 11+`
+  -> Java, extra `11+`. A version not on the list stays (`Java 17`, `ISO
+  27001`, `SOC 2`). Measured on every requirement already made (448,043:
+  software batches 1-17, the strategy base, strategy batches 1-2): 29 change.
+  `tests/test_rules_0421.py`; one expectation of 0.4.10 moves with it (`eCommerce
+  environments` -> eCommerce). The joins made after 2026-12-10 (about five, on
+  the strategy batches) were not read: they are not in the list.
 
 ## Dictionary
 
