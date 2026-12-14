@@ -1,0 +1,69 @@
+# The open-weight LLM test (2026-12-12), built in an EU region:
+#
+#   sh deploy/llm_bench.sh 2
+#
+# 1. the llama.cpp CUDA server, copied from ghcr.io into Artifact Registry
+#    (Cloud Run pulls only from there), pinned by digest;
+# 2. the four models from Hugging Face, each refused unless its sha256 is the one
+#    in deploy/llm_bench_models.txt;
+# 3. models and the router's preset into the models bucket.
+#
+# Public model weights and a public image: nothing from Karimi's adverts is here.
+
+substitutions:
+  _REGION: europe-west1
+  _REPO: karimi
+  # build b12767 (2026-11-25), CUDA 12.8 runtime; Cloud Run's L4 driver is 580 (CUDA 13.0)
+  _LLAMA_TAG: server-cuda12-b12767
+  _LLAMA_DIGEST: sha256:b0ccf48c74570b282b3c58b6e9ae571810fc61308549155925aed6db7f46c259
+  _MODELS: ""
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: E2_HIGHCPU_8
+  diskSizeGb: 120
+
+steps:
+  - id: llama
+    name: gcr.io/cloud-builders/docker
+    waitFor: ["-"]
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -eu
+        docker pull "ghcr.io/ggml-org/llama.cpp@${_LLAMA_DIGEST}"
+        docker tag "ghcr.io/ggml-org/llama.cpp@${_LLAMA_DIGEST}" \
+          "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/llama-server:${_LLAMA_TAG}"
+        docker push "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/llama-server:${_LLAMA_TAG}"
+
+  - id: download
+    name: gcr.io/cloud-builders/curl
+    waitFor: ["-"]
+    entrypoint: sh
+    args:
+      - -c
+      - |
+        set -eu
+        mkdir -p models
+        grep -v '^#' deploy/llm_bench_models.txt | while read -r name url sha; do
+          [ -n "$$name" ] || continue
+          echo "downloading $$name"
+          curl -fsSL --retry 5 -o "models/$$name" "$$url"
+          echo "$$sha  models/$$name" | sha256sum -c -
+        done
+
+  - id: upload
+    name: gcr.io/cloud-builders/gcloud
+    waitFor: ["download"]
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -eu
+        [ -n "${_MODELS}" ] || { echo "set _MODELS"; exit 1; }
+        gcloud storage cp models/*.gguf "${_MODELS}/"
+        gcloud storage cp deploy/llm_bench_models.ini "${_MODELS}/models.ini"
+        gcloud storage ls -l "${_MODELS}/"
+
+timeout: 3600s

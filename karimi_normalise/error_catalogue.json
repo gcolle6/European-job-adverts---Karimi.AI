@@ -330,12 +330,10 @@
       "cause": "Taking a vendor or a generic word off in front of a category ('SAP EAM' -> 'EAM', 'IT platforms' -> 'IT'), and the judge passed it.",
       "example": "IT platforms -> IT",
       "status": "resolved",
-      "resolved_in": "curator 2026-11-15",
+      "resolved_in": "curator 2026-11-15; the curator agent removed 2026-12-14",
       "detector": null,
-      "guard": "tests/test_curator.py::test_variants_propose_little_and_well",
-      "rule_files": [
-        "karimi_normalise/curator.py"
-      ]
+      "guard": null,
+      "rule_files": []
     },
     {
       "id": "batch_language_copy",

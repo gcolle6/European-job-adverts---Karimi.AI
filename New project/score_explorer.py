@@ -38,7 +38,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
-from karimi_normalise import Dictionary, TranslationCache, errors, explorer, split_posting  # noqa: E402
+from karimi_normalise import Dictionary, TranslationCache, errors, split_posting  # noqa: E402
+from karimi_normalise import inspector as explorer  # noqa: E402  the lens, since 2026-12-14
 from karimi_normalise.freeze import STORE  # noqa: E402
 from karimi_normalise.quality import QUALITY  # noqa: E402
 from karimi_normalise.versions import RULES_VERSION  # noqa: E402
@@ -88,6 +89,19 @@ def _reqs(items: list[str], d, cache) -> list[dict]:
     return out
 
 
+def _read(client, items: list[dict]) -> list[dict | None]:
+    """The lens's answer per item ({item, english, requirements}), None when unreadable."""
+    system = explorer.lens_prompt()
+    out = []
+    for it in items:
+        try:
+            out.append(explorer._parse(client.ask(system, explorer.lens_message(it["item"], it.get("english"),
+                                                                              it["requirements"]))))
+        except Exception:  # noqa: BLE001
+            out.append(None)
+    return out
+
+
 def counts(args, client, name) -> dict:
     import score_counts
 
@@ -97,14 +111,14 @@ def counts(args, client, name) -> dict:
     d = Dictionary(STORE / args.dict)
     cache = TranslationCache(HERE / "output" / "translate_cache.jsonl")
     items = _reqs([r["item"] for r in rows], d, cache)
-    answers = explorer.read(client, items)
+    answers = _read(client, items)
     lib = [sum(q["counted"] for q in it["requirements"]) for it in items]
     human = [r["n"] for r in rows]
     wrong = [lib[k] != human[k] for k in range(len(rows))]
     answered = [k for k, a in enumerate(answers) if a is not None]
     split_flag = [k for k in answered if any(p.get("stage") == "split" for p in answers[k]["problems"])]
     any_flag = [k for k in answered if not answers[k]["ok"]]
-    out = {"test": "counts", "half": args.half, "model": name, "prompt": explorer.PROMPT_VERSION,
+    out = {"test": "counts", "half": args.half, "model": name, "prompt": explorer.LENS_PROMPT,
            "rules_version": RULES_VERSION, "items": len(rows), "answered": len(answered),
            "library_wrong": sum(wrong[k] for k in answered),
            "split_flags": len(split_flag),
@@ -133,7 +147,7 @@ def batch1(args, client, name) -> dict:
     sample = rnd.sample(flagged, min(args.n, len(flagged))) + rnd.sample(clean, min(args.n, len(clean)))
     items = [{"item": rs[0]["item"], "english": rs[0]["item_split"] if rs[0]["translated"] else None,
               "requirements": rs} for _, rs, _ in sample]
-    answers = explorer.read(client, items)
+    answers = _read(client, items)
     rows, found, kind_right, clean_flags = [], 0, 0, 0
     nf = min(args.n, len(flagged))
     for k, ((_, _, kinds), it, a) in enumerate(zip([s for s in sample], items, answers)):
@@ -147,7 +161,7 @@ def batch1(args, client, name) -> dict:
         rows.append({**it, "inspector": kinds, "answer": a})
     _write(f"batch1_{_slug(name)}.jsonl", rows)
     n_clean = len(sample) - nf
-    return {"test": "batch1", "model": name, "prompt": explorer.PROMPT_VERSION, "rules_version": "0.4.1",
+    return {"test": "batch1", "model": name, "prompt": explorer.LENS_PROMPT, "rules_version": "0.4.1",
             "known_errors": nf, "found": _rate(found, nf), "named_with_the_known_kind": _rate(kind_right, nf),
             "clean_items": n_clean, "clean_items_flagged": _rate(clean_flags, n_clean),
             "to_read": f"output/explorer/batch1_{_slug(name)}.jsonl"}

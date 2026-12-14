@@ -15,8 +15,6 @@ import json
 from . import inspector
 from .check import ERROR_RED, ERROR_YELLOW
 from .inspector import catalogue_with, latest_decisions
-from .explorer import public as explorer_public
-from .explorer import summary as explorer_summary
 from .review import summary as review_summary
 from .store import now
 from .versions import RULES_VERSION
@@ -77,8 +75,10 @@ def _error_table(counts: dict, of: dict, runs: int, split: dict | None) -> dict:
 
 _RUN = ("job", "checked", "source", "state", "overall", "postings", "requirements", "seconds", "lights", "judge",
         "canaries_missed", "rules_version", "dict_version")
+# `curator` and `explorer` left on 2026-12-14: the curator agent was removed, and the
+# explorer's reading is the inspector's lens, read into `inspector` (`inspector.stored`)
 _DETAIL = ("signals", "findings", "judge_detail", "canaries", "split_suspects", "to_check",
-           "curator", "explorer", "error_estimate", "novelty")
+           "error_estimate", "novelty")
 
 
 def _with_texts(rows: list[dict] | None) -> list[dict]:
@@ -106,8 +106,6 @@ def _run(store, r: dict) -> dict:
         detail = {**run_detail(read_json(store, jf(r["job"], "report.json")), c.get("findings") or [],
                                c.get("judge"), c.get("canaries"), c.get("split_suspects"),
                                inspector.stored(c)),
-                  "curator": c.get("curator"),
-                  "explorer": explorer_public(c.get("explorer")),
                   "error_estimate": c.get("error_estimate"), "novelty": c.get("novelty")}
     e = r.get("errors")
     out.update(detail, errors={"of": e.get("of"), "rows": _with_texts(e.get("rows"))} if e else None)
@@ -173,15 +171,6 @@ def _colour_rule(r: dict) -> dict:
 
 
 PENDING_HOURS = 24
-
-
-def _curator(store) -> dict | None:
-    from . import curator
-
-    try:
-        return curator.summary(store)
-    except Exception:   # noqa: BLE001 - the site shows the rest without it
-        return None
 
 
 def _publisher(store) -> dict | None:
@@ -316,10 +305,10 @@ def aggregate(store, quality: dict | None, dict_version: str, judge_reference: d
         },
         "judge": {k: {"runs": len(v), "mean_flagged_share": round(sum(v) / len(v), 4)} for k, v in judge.items()},
         "errors": _error_table(errors, of, with_errors, (quality or {}).get("split_errors")),
-        # the inspector holds the catalogue since 2026-12-13: no `archivist` agent
-        "agents": {"curator": _curator(store), "inspector": inspector.summary(runs, catalogue_with(store)),
-                   "publisher": _publisher(store),
-                   "explorer": explorer_summary(runs, decided=latest_decisions(store))},
+        # the inspector holds the catalogue since 2026-12-13 (no `archivist`) and the
+        # lens since 2026-12-14 (no `explorer`); the curator agent was removed that day
+        "agents": {"inspector": inspector.summary(runs, catalogue_with(store), decided=latest_decisions(store)),
+                   "publisher": _publisher(store)},
         "runs": [r for r in pending if not r.get("retest_of")]
         + [{**_run(store, r), "retest": _retest(retests[r["job"]]) if r.get("job") in retests else None}
            for r in runs[-LAST:]][::-1],

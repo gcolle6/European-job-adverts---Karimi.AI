@@ -1002,6 +1002,30 @@ Format: version · date · what changed · how it was measured.
   never where a key was placed (`Temenos` beside `Meraki` looked right). The
   sample now carries `placed` / `placed_with`, the page shows them, and the
   judge is read only on samples that do. 1,345 tests.
+  Then (2026-12-14): **the explorer agent is the inspector's lens, and the
+  curator agent is removed** (the user's calls of the day).
+  *The lens.* From batch 6 on the explorer found no new kind: every find was a
+  known kind on an item the detectors had passed, a double check of the
+  inspector, so it is now part of it (`inspector.lens`). Prompt x3 reads
+  `CONVENTIONS.md` word for word, one new file with the readings decided
+  review after review; x2 (2026-11-16) wrote the counting rules into the code
+  and fell behind them (on the strategy batches it called `managing project
+  budgets` wrong, right since 2026-11-23). The grouping call is gone: each
+  item's reading names its kind. It reads only items no detector fired on
+  (`item_detectors`, every detector), and also every item of the review's
+  sample, kept as ids in `reviews/<job>/lens.json`, so a review measures it
+  (`review.measure_lens`: precision, recall, and detectors-or-lens recall).
+  Never a light until that is read (bar 0.60, fixed 2026-11-16). Stored under
+  `inspector.lens`; runs before read from `explorer` (`inspector.stored`,
+  `lens_of`); `/v1/admin/lens` (old `/v1/admin/explorer` kept); switch
+  `KARIMI_LENS=vertex` (`KARIMI_EXPLORER` still read).
+  *The curator.* 55 lines in its log in a month, 2 turned down by the judge,
+  and of the joins standing several wrong (`Communicative English (B2+)` ->
+  `B2+`, `.NET development experience (C#, ASP.NET MVC)` losing both names).
+  Its joins a person keeps go into `normalise_req.ALIASES` (rules 0.4.21,
+  `New project/curator_aliases_review.py`); the dictionary no longer reads
+  `curator/aliases.jsonl` and its version loses the `+aN`. ⚠️ Released with
+  0.4.21, never before: without it the standing joins fall back to `nuovo`.
 
 ## Dictionary
 

@@ -142,7 +142,9 @@ case "${1:?which step: 1-20}" in
     gcloud run jobs deploy karimi-check --image="$CHECK_IMAGE" --region="$REGION" \
         --service-account="$JOB_SA" --cpu=4 --memory=8Gi --task-timeout=1h --max-retries=0 \
         --tasks="${CHECK_TASKS:-4}" --parallelism="${CHECK_TASKS:-4}" \
-        --set-env-vars="KARIMI_STORE=${JOBS}"
+        --set-env-vars="KARIMI_STORE=${JOBS},KARIMI_LENS=vertex"
+    # KARIMI_LENS (2026-12-14): the inspector's lens, Gemini on the EU endpoint. It was set by
+    # hand as KARIMI_EXPLORER, and `--set-env-vars` above drops whatever is not written here.
     # The sweep rebuilds the explorer (`--explore`): 1Gi held one view of 23,775 adverts, and
     # ran out of memory on 2026-12-10 with three views (all families, ~32,400 adverts, then each
     # family). 4Gi is the most one CPU takes; a sweep runs minutes a day.

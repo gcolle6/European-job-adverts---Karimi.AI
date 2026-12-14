@@ -25,7 +25,7 @@ writing each to `<id>/parts/<size>-<chunk>.jsonl`. A task that ends
 looks whether every chunk is there; the first to see them all (the bucket
 lets one task create `parts/finisher`, `store.create_once`) joins them in
 order into `results.jsonl` and writes what one task writes: the report from
-all postings, the tables, the curator's detections, `done`, the check. So
+all postings, the tables, `done`, the check. So
 the files are the same files, in about a quarter of the time at four tasks.
 A task that dies leaves its chunks missing: nobody finishes, and the sweep
 finds the execution failed, as it finds a single task killed.
@@ -43,7 +43,7 @@ import os
 import sys
 import time
 
-from . import Dictionary, check, curator, exports, process
+from . import Dictionary, check, exports, process
 from .metrics import run_report
 from .requirements import Requirement
 from .store import jf, now, open_store, read_json, write_json
@@ -96,7 +96,6 @@ def run(job: str, store=None, dictionary=None, task: int | None = None, tasks: i
     s = read_json(store, jf(job, "status.json")) or {}
     try:
         d = dictionary or Dictionary(os.environ["KARIMI_DICT"])
-        curator.attach(d, store)          # the spellings the curator agent resolved so far
         with store.open_read(jf(job, "input.jsonl")) as f:
             postings = [json.loads(line) for line in f if line.strip()]
         if task == 0:
@@ -166,12 +165,11 @@ def _run_share(job: str, store, d, postings: list[dict], s: dict, task: int, tas
 
 
 def _finish(job: str, store, d, postings, results, runs, titles, seconds) -> dict:
-    """What every run writes at its end, from all its postings: report, tables, detections, done, check."""
+    """What every run writes at its end, from all its postings: report, tables, done, check."""
     write_json(store, jf(job, "report.json"), run_report(runs, titles, d))
     req_csv, post_csv = exports.tables(postings, results)
     store.write_text(jf(job, "requirements.csv"), req_csv)
     store.write_text(jf(job, "postings.csv"), post_csv)
-    curator.save_detected(store, job, curator.detect(results, d, job))
     out = _status(store, job, state="done", finished=now(), seconds=seconds)
     check._log("INFO", event="karimi_job_done", job=job, postings=len(postings),
                requirements=sum(len(r) for r in runs), seconds=out["seconds"])

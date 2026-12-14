@@ -35,7 +35,14 @@ reviews a random sample of a run on the Metrics page, signed in (`api.py`,
   where a key was placed (`placed`, `placed_with`): before, the person saw
   `atom -> key` and never the group, so `Temenos` filed beside `Meraki` looked
   right; on those 16 reviews the judge's 30% precision measured the review's
-  blind spot, not the judge (`New project/score_review_judge.py`).
+  blind spot, not the judge (`New project/score_review_judge.py`);
+* **the inspector's lens** (since 2026-12-14, when the explorer agent joined
+  the inspector): the check also has the lens read EVERY item of the review's
+  sample, kept in `lens.json` (per item: fine or not, and the kinds' ids). An
+  item it calls wrong is flagged; precision and recall as for the inspector's
+  detectors, on all the labelled items, and beside them the recall of the
+  inspector as a whole, detectors OR lens: what the double check adds. Until
+  this is read on reviews, the lens's finds never colour a run.
 
 Items are shown in their drawn order and the label says whether the ones
 labelled are the first N: skipping the hard ones would make a run look better
@@ -66,6 +73,39 @@ def _labels_path(job: str) -> str:
 
 def _judge_path(job: str) -> str:
     return f"reviews/{job}/judge.json"
+
+
+def _lens_path(job: str) -> str:
+    return f"reviews/{job}/lens.json"
+
+
+def write_lens(store, job: str, items: dict, model: str, prompt: str, conventions: str) -> dict:
+    """The lens's reading of the review's sample (`inspector.lens`, ``review``), kept beside
+    it: per item fine or not and the kinds' ids, no text."""
+    out = {"job": job, "made": now(), "model": model, "prompt": prompt, "conventions": conventions,
+           "items": {str(n): v for n, v in sorted(items.items(), key=lambda x: int(x[0])) if v is not None}}
+    write_json(store, _lens_path(job), out)
+    return out
+
+
+def measure_lens(items_read: dict, labels: list[dict], sample_items: dict[int, dict]) -> dict:
+    """The lens against the person's labels on one run, and what it adds to the detectors.
+    ``items_read``: item -> {ok, kinds}; ``sample_items``: n -> the drawn item (its detectors)."""
+    lr = {int(n): v for n, v in items_read.items() if v is not None}
+    done = {lab["n"] for lab in labels}
+    wrong = {lab["n"] for lab in labels if lab["verdict"] == "incorrect"}
+    read = {n for n in done if n in lr}
+    flagged = {n for n in read if not lr[n]["ok"]}
+    rules = {n for n in read if (sample_items.get(n) or {}).get("inspector")}
+    either = flagged | rules
+    return {"read": len(read), "read_incorrect": len(read & wrong),
+            "flagged": len(flagged), "flagged_incorrect": len(flagged & wrong),
+            "precision": _rate(len(flagged & wrong), len(flagged)),
+            "recall": _rate(len(flagged & wrong), len(read & wrong)),
+            # the double check: wrong items found by the detectors or the lens, on the same items
+            "with_rules_flagged": len(either), "with_rules_incorrect": len(either & wrong),
+            "rules_incorrect": len(rules & wrong), "rules_recall": _rate(len(rules & wrong), len(read & wrong)),
+            "with_rules_recall": _rate(len(either & wrong), len(read & wrong))}
 
 
 def placed_pairs(postings: list[dict], items: list[dict]) -> list[dict]:
@@ -132,7 +172,7 @@ def shows_placement(items: list[dict]) -> bool:
 
 def draw(postings: list[dict], job: str, n: int = SIZE) -> list[dict]:
     """SIZE items of the run at random, each with what the run made of it and,
-    privately, what the inspector and the explorer said."""
+    privately, what the inspector's detectors said."""
     from .errors import inspector_flag
 
     items = []
@@ -231,6 +271,7 @@ def score(store, job: str) -> dict | None:
     # the judge is read only where the person saw what it judges (measured 2026-12-13 on the 16
     # reviews before: 30% precision, mostly real misplacements the review did not show)
     jd = read_json(store, _judge_path(job)) if shows_placement(list(items.values())) else None
+    ld = read_json(store, _lens_path(job))
     return {
         "job": job, "at": last["at"], "submissions": len(subs), "labelled": len(labs), "of": len(items),
         "in_order": prefix == len(labs),
@@ -242,6 +283,9 @@ def score(store, job: str) -> dict | None:
                       "recall": _rate(len(flagged & wrong), len(wrong))},
         # None until the judge has read this sample (runs checked before 2026-12-13: `score_review_judge.py`)
         "judge": {**measure_judge(jd.get("items") or {}, labs), "model": jd.get("model")} if jd else None,
+        # None until the lens has read this sample (runs checked before 2026-12-14)
+        "lens": {**measure_lens(ld.get("items") or {}, labs, items), "model": ld.get("model"),
+                 "prompt": ld.get("prompt")} if ld else None,
         # the check counts requirements, the person items: shown side by side, not as one figure
         "check_estimate": est.get("share"), "check_light": est.get("light"),
     }
@@ -258,10 +302,16 @@ def summary(store, jobs: list[str]) -> dict:
     js = [r["judge"] for r in reviews if r.get("judge")]
     jf_, jtp = sum(x["flagged"] for x in js), sum(x["flagged_incorrect"] for x in js)
     jseen = sum(x["seen_incorrect"] for x in js)
+    ls = [r["lens"] for r in reviews if r.get("lens")]
+    lf, ltp, lseen = (sum(x[k] for x in ls) for k in ("flagged", "flagged_incorrect", "read_incorrect"))
     return {"size": SIZE, "min_labels": MIN_LABELS, "verdicts": list(VERDICTS), "reviews": reviews[::-1],
             "pooled": {"labelled": lab, "incorrect": wrong, "share_incorrect": _rate(wrong, lab),
                        "ci95": wilson(wrong, lab), "acceptable": fair, "share_acceptable": _rate(fair, lab),
                        "inspector_precision": _rate(tp, fl), "inspector_recall": _rate(tp, wrong),
                        "judge_reviews": len(js), "judge_seen": sum(x["seen"] for x in js),
                        "judge_flagged": jf_, "judge_precision": _rate(jtp, jf_),
-                       "judge_recall": _rate(jtp, jseen)}}
+                       "judge_recall": _rate(jtp, jseen),
+                       "lens_reviews": len(ls), "lens_read": sum(x["read"] for x in ls),
+                       "lens_flagged": lf, "lens_precision": _rate(ltp, lf), "lens_recall": _rate(ltp, lseen),
+                       "rules_recall": _rate(sum(x["rules_incorrect"] for x in ls), lseen),
+                       "with_rules_recall": _rate(sum(x["with_rules_incorrect"] for x in ls), lseen)}}

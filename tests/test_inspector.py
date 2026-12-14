@@ -194,3 +194,158 @@ def test_each_detector_is_measured_against_a_review():
     row = m["detectors"][0]
     assert row == {"detector": "degree_not_read", "fired": 1, "right": 1, "precision": 1.0, "recall": 0.5,
                    "volume": 1}
+
+
+# --- the lens (the explorer agent until 2026-12-14) ------------------------------------------
+
+
+class FakeModel:
+    """Answers each item by a rule, as the lens's model would."""
+    model = "fake"
+
+    def __init__(self):
+        self.asked, self.system = [], ""
+
+    def ask(self, system: str, user: str) -> str:
+        self.asked.append(user)
+        self.system = system
+        if "certification required" in user:
+            return json.dumps({"ok": False, "problems": [
+                {"stage": "normalisation", "kind": "Required Left", "what": "required kept",
+                 "pattern": "a closing word that says how it is asked"}]})
+        if "Python is a plus" in user:
+            return json.dumps({"ok": False, "problems": [
+                {"stage": "normalisation", "kind": "optional_tail", "what": "tail", "pattern": "tail"}]})
+        if "Strong SQL" in user:
+            return json.dumps({"ok": False, "problems": [
+                {"stage": "normalisation", "kind": "strong sql kept", "what": "w",
+                 "pattern": "a key like CISSP certification required"}]})
+        return '{"ok": true}'
+
+
+def _post(pid, items):
+    return {"id": pid, "requirements": [
+        {"item_idx": k, "item": it, "atom": it, "core": core, "key": core, "space": "", "translated": False}
+        for k, (it, core) in enumerate(items)]}
+
+
+POSTS = [_post("p1", [("CISSP certification required", "CISSP certification"), ("Strong SQL", "SQL")]),
+         _post("p2", [("Python is a plus", "Python"), ("Desirable experience in design", "Desirable")])]
+LENS_ENTRIES = [{"id": "optional_tail", "detector": "optional_tail", "title": "Optional tail kept",
+            "cause": "a closing marker kept"}]
+
+
+def test_the_lens_reads_only_what_no_detector_flagged():
+    items = inspector.lens_sample(POSTS, "job1", n=30)
+    assert {it["item"] for it in items} == {"CISSP certification required", "Strong SQL", "Python is a plus"}
+    assert inspector.lens_sample(POSTS, "job1", n=2) == inspector.lens_sample(POSTS, "job1", n=2)   # seeded
+
+
+def test_the_lens_reads_the_conventions_in_force():
+    # x3 (2026-12-14): the counting rules are no longer written in the code, where x2 fell
+    # behind the reviews; the conventions file is read into the prompt word for word
+    prompt = inspector.lens_prompt(LENS_ENTRIES, rejected=["old_kind"])
+    assert inspector.conventions() in prompt
+    assert "one requirement per verb" in prompt          # the convention of 2026-11-23
+    assert "- optional_tail: Optional tail kept" in prompt and "- old_kind" in prompt
+    assert len(inspector.conventions_hash()) == 12
+
+
+def test_the_lens_names_known_kinds_and_new_ones_per_item():
+    ex = inspector.lens(POSTS, "job1", FakeModel(), entries=LENS_ENTRIES)
+    assert ex["sampled"] == 3 and ex["flagged"] == 3 and ex["prompt"] == "x3"
+    kinds = {k["id"]: k for k in ex["kinds"]}
+    assert kinds["optional_tail"]["catalogue"] == "optional_tail" and not kinds["optional_tail"]["new"]
+    assert kinds["optional_tail"]["title"] == "Optional tail kept"          # the catalogue's words
+    assert kinds["required_left"]["new"] and kinds["required_left"]["count"] == 1
+    assert kinds["required_left"]["found_by"] == "lens"
+    assert kinds["strong_sql_kept"]["quotes"] and not kinds["required_left"]["quotes"]
+    assert kinds["required_left"]["cases"][0]["item"] == "CISSP certification required"
+
+
+def test_a_rejected_kind_is_named_again_not_new():
+    class Again(FakeModel):
+        def ask(self, system, user):
+            self.system = system
+            return json.dumps({"ok": False, "problems": [{"stage": "split", "kind": "old_kind", "what": "w",
+                                                          "pattern": "p"}]})
+
+    m = Again()
+    post = _post("p", [("A thing", "A thing")])
+    ex = inspector.lens([post], "j", m, entries=[], rejected=["old_kind"])
+    assert "old_kind" in m.system
+    assert ex["kinds"][0]["rejected_before"] and not ex["kinds"][0]["new"]
+
+
+def test_no_case_and_no_quote_leaves_the_job():
+    ex = inspector.lens(POSTS, "job1", FakeModel(), entries=LENS_ENTRIES)
+    pub = inspector.lens_public(ex)
+    text = json.dumps(pub)
+    assert "cases" not in text and "CISSP" not in text and "review" not in pub
+    assert inspector.lens_public(pub) == pub                                 # idempotent
+    # and it travels inside the inspector's public block
+    assert inspector.public({"of": {}, "rows": [], "lens": ex})["lens"] == pub
+
+
+def test_the_lens_reads_every_review_item_once():
+    m = FakeModel()
+    review_items = [{"n": 0, "posting": "p2", "item_idx": 1},            # a detector fired: read anyway
+                    {"n": 1, "posting": "p1", "item_idx": 0},            # also in the run's sample
+                    {"n": 2, "posting": "zz", "item_idx": 0}]            # not in the run: skipped
+    ex = inspector.lens(POSTS, "job1", m, entries=LENS_ENTRIES, review_items=review_items)
+    assert ex["review"]["0"] == {"ok": True, "kinds": []}
+    assert ex["review"]["1"] == {"ok": False, "kinds": ["required_left"]}
+    assert "2" not in ex["review"]
+    assert len(m.asked) == 4                     # 3 sampled + the one review item not among them
+
+
+def test_runs_before_the_merge_read_as_the_lens():
+    old = {"job": "a", "checked": "t", "explorer": {"agent": "explorer", "sampled": 30, "grouped": True,
+           "kinds": [{"id": "frame_left", "catalogue": "frame_left", "new": False, "count": 2},
+                     {"id": "odd_kind", "catalogue": None, "new": True, "count": 1, "title": "Odd"}]}}
+    new = {"job": "b", "checked": "u", "inspector": inspector.public(
+        {"of": {}, "rows": [], "lens": inspector.lens(POSTS, "b", FakeModel(), entries=LENS_ENTRIES)})}
+    assert inspector.stored(old)["lens"]["sampled"] == 30
+    s = inspector.lens_summary([old, new])
+    assert s["runs"] == 2 and s["entries"][0]["job"] == "b"
+    assert s["missed"]["frame_left"] == 2 and s["missed"]["optional_tail"] == 1
+    assert s["candidates"] == 3                  # odd_kind, required_left, strong_sql_kept: none decided
+    s = inspector.lens_summary([old], decided={"odd_kind": {"decision": "reject", "job": "a"}})
+    assert s["candidates"] == 0 and s["entries"][0]["kinds"][1]["decision"] == "reject"
+
+
+def test_off_unless_asked(monkeypatch):
+    monkeypatch.delenv("KARIMI_EXPLORER", raising=False)
+    monkeypatch.delenv("KARIMI_LENS", raising=False)
+    assert not inspector.lens_enabled()
+    monkeypatch.setenv("KARIMI_LENS", "vertex")
+    assert inspector.lens_enabled()
+    monkeypatch.delenv("KARIMI_LENS")
+    monkeypatch.setenv("KARIMI_EXPLORER", "vertex")          # the switch's name before 2026-12-14
+    assert inspector.lens_enabled()
+
+
+def test_the_check_runs_the_lens_and_never_fails_on_it(tmp_path, monkeypatch):
+    from karimi_normalise import check
+    from karimi_normalise.store import LocalStore, jf, read_json
+    from tests.test_check import _job
+
+    store = LocalStore(tmp_path)
+    _job(store, "eeeeeeeeeeeeeeee")
+    monkeypatch.setenv("KARIMI_LENS", "vertex")
+    monkeypatch.setattr(inspector, "vertex_client", lambda: FakeModel())
+    check.check("eeeeeeeeeeeeeeee", store)
+    c = read_json(store, jf("eeeeeeeeeeeeeeee", "check.json"))
+    assert c["inspector"]["lens"]["model"] == "fake" and "explorer" not in c and "curator" not in c
+    lens_file = read_json(store, "reviews/eeeeeeeeeeeeeeee/lens.json")
+    assert lens_file["prompt"] == "x3" and lens_file["items"]
+    line = json.loads(store.read_text(check.HISTORY).splitlines()[-1])
+    assert line["inspector"]["lens"]["model"] == "fake" and "cases" not in json.dumps(line["inspector"])
+
+    def boom():
+        raise RuntimeError("no credentials")
+
+    _job(store, "ffffffffffffffff")
+    monkeypatch.setattr(inspector, "vertex_client", boom)
+    out = check.check("ffffffffffffffff", store)
+    assert out["inspector"].get("lens") is None

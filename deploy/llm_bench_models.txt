@@ -1,0 +1,17 @@
+# The four models of the open-weight LLM test (2026-12-12): file, source, sha256.
+# Pinned three ways, as the judge is (cloudbuild_check.yaml): repository, commit,
+# sha256. Cloud Build refuses a file whose sha256 differs. Licences: Apache 2.0,
+# all four, read on each repository's card the same day.
+#
+#   small   Qwen3.5 9B (Qwen, Feb 2026), Q4_K_M by unsloth
+#   medium  Gemma 4 12B it (Google, May 2026), Google's own QAT Q4_0 file
+#   large   Mistral Small 3.2 24B Instruct 2506 (Mistral, Jun 2025), Q4_K_M by unsloth.
+#           Mistral Small 4 is a ~119B MoE: it does not fit one L4
+#   extra   Qwen3-14B (Qwen, Apr 2025), Qwen's own Q4_K_M: the file already on the PC
+#           (C:/Users/giaco/models, same sha256)
+#
+# name url sha256
+Qwen3.5-9B-Q4_K_M.gguf https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/3885219b6810b007914f3a7950a8d1b469d598a5/Qwen3.5-9B-Q4_K_M.gguf 03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8
+gemma-4-12b-it-qat-q4_0.gguf https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf 93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b
+Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf https://huggingface.co/unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF/resolve/b750ec2299225e492f1bd27cab88a0a595fa848f/Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf a3cc56310807ed0d145eaf9f018ccda9ae7ad8edb41ec870aa2454b0d4700b3c
+Qwen3-14B-Q4_K_M.gguf https://huggingface.co/Qwen/Qwen3-14B-GGUF/resolve/530227a7d994db8eca5ab5ced2fb692b614357fd/Qwen3-14B-Q4_K_M.gguf 500a8806e85ee9c83f3ae08420295592451379b4f8cf2d0f41c15dffeb6b81f0

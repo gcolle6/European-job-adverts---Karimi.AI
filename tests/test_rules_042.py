@@ -120,7 +120,7 @@ def test_no_rule_source_holds_a_control_character():
     backspace in two patterns: one rule and one guard dead without a sound."""
     from karimi_normalise import versions
 
-    for rel in versions.RULE_SOURCES + ["karimi_normalise/errors.py", "karimi_normalise/curator.py"]:
+    for rel in versions.RULE_SOURCES + ["karimi_normalise/errors.py", "karimi_normalise/inspector.py"]:
         text = (ROOT / rel).read_text(encoding="utf-8")
         bad = [ch for ch in text if ord(ch) < 32 and ch not in "\n\r\t"]
         assert not bad, rel

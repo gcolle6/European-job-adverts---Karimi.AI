@@ -1,7 +1,6 @@
 """The strategy and consulting base: the postings the joint dictionary is built from.
 
     python "New project/strategy_base.py"                       # process, resumable (about an hour)
-    python "New project/strategy_base.py" --aliases <folder>    # with the curator's aliases (a store folder)
 
 Decided 2026-12-09 (the user): from that day only strategy and consulting adverts
 are processed, and the dictionary is not rebuilt from zero: dictionary 0.4.9
@@ -15,9 +14,8 @@ Each base posting goes through the library's `process`, against dictionary
 0.4.9: the same code, translation and lookup the API runs on a batch, so the
 base is placed exactly as a batch would place it. No second pipeline to keep in
 step (the batch scripts of the software export stop at 99.35% parity with the
-API). Locally, nothing leaves the machine. The curator's resolved spellings live
-in the bucket; `--aliases` points at a local copy (`curator/aliases.jsonl`
-inside the folder) so the lookups are the API's to the alias.
+API). Locally, nothing leaves the machine. (Until 2026-12-14 `--aliases` added
+the curator agent's spellings; that agent is gone and its kept joins are rules.)
 
 Writes `New project/output/strategy/`: `base_postings.jsonl` (what was sent),
 `base_parts/<chunk>.jsonl` (one per 500 postings, so a stopped run resumes), and
@@ -39,8 +37,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(HERE))
 
 import external_job as ej  # noqa: E402
-from karimi_normalise import Dictionary, curator, process  # noqa: E402
-from karimi_normalise.store import LocalStore  # noqa: E402
+from karimi_normalise import Dictionary, process  # noqa: E402
 from karimi_normalise.translate import TranslationCache  # noqa: E402
 
 EXPORT = ROOT / "europe_strategy_consulting_jobs.json"
@@ -63,17 +60,13 @@ def _line(p: dict) -> dict:
 
 
 def main() -> None:
-    a = argparse.ArgumentParser()
-    a.add_argument("--aliases", help="a folder holding curator/aliases.jsonl, the bucket's copy")
-    a = a.parse_args()
+    argparse.ArgumentParser(description=__doc__.split("\n\n")[0]).parse_args()
     parts = OUT / "base_parts"
     parts.mkdir(parents=True, exist_ok=True)
     postings = base_postings()
     (OUT / "base_postings.jsonl").write_text("".join(json.dumps(p, ensure_ascii=False) + "\n" for p in postings),
                                              encoding="utf-8")
     d = Dictionary(DICT)
-    if a.aliases:
-        print(f"curator aliases attached: {curator.attach(d, LocalStore(a.aliases))}", flush=True)
     # Translation is the costly step: kept in a file (the library's format, the batch's keys), so a
     # stopped run translates nothing twice. Same translations as in memory: the cache only remembers.
     cache = TranslationCache(OUT / "translate_cache.jsonl")

@@ -38,7 +38,7 @@ Settings, all by environment:
 * `KARIMI_RUN_CHECK`  the check job the same way; unset = a subprocess;
 * `KARIMI_API_KEY`    the key; unset = open;
 * `KARIMI_OAUTH_CLIENT_ID`, `KARIMI_ADMIN_EMAILS`  who may decide on the
-  explorer's kinds (`/v1/admin`); unset = nobody.
+  new kinds the inspector's lens finds (`/v1/admin`); unset = nobody.
 
 One worker per container: the rules keep module-level state, so scaling is by
 containers, not threads (Cloud Run `--concurrency=1`). Every request leaves
@@ -63,7 +63,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from . import Dictionary, check, curator, dashboard, explore, exports, normalise_title, process
+from . import Dictionary, check, dashboard, explore, exports, normalise_title, process
 from .store import LocalStore, jf, now, open_store, read_json, write_json
 from .versions import RULES_VERSION
 
@@ -86,17 +86,6 @@ _quality = (json.loads(Path(os.environ["KARIMI_QUALITY"]).read_text(encoding="ut
             if os.environ.get("KARIMI_QUALITY") and Path(os.environ["KARIMI_QUALITY"]).exists() else None)
 _judge_ref = (json.loads(check._reference_file().read_text(encoding="utf-8")) if check._reference_file() else None)
 _store = open_store()
-_aliases_read = 0.0
-ALIASES_EVERY = 300            # seconds: a spelling the curator resolved reaches the API within five minutes
-
-
-def _fresh_dictionary():
-    """The dictionary with the curator's resolved spellings, re-read at most every ALIASES_EVERY."""
-    global _aliases_read
-    if _dict is not None and time.time() - _aliases_read > ALIASES_EVERY:
-        curator.attach(_dict, _store)
-        _aliases_read = time.time()
-    return _dict
 _procs: dict[str, subprocess.Popen] = {}     # local runs only: on GCP, Cloud Run knows
 
 
@@ -157,7 +146,7 @@ def _postings_out(out: dict) -> list[dict]:
 
 @app.get("/health")
 def health() -> dict:
-    return {"rules_version": RULES_VERSION, "dict_version": _fresh_dictionary().version if _dict else "",
+    return {"rules_version": RULES_VERSION, "dict_version": _dict.version if _dict else "",
             "jobs": "cloud-run" if os.environ.get("KARIMI_RUN_JOB") else "local",
             "check": "cloud-run" if os.environ.get("KARIMI_RUN_CHECK") else "local",
             "access": "api-key" if os.environ.get("KARIMI_API_KEY") else "open",
@@ -223,11 +212,11 @@ def _explorer(family: str | None = None) -> dict:
 
 
 # ---------------------------------------------------------------- the person who decides
-# Asked 2026-11-16: the explorer's new kinds are confirmed or turned down on the
+# Asked 2026-11-16: the lens's new kinds (the explorer agent's until 2026-12-14) are confirmed or turned down on the
 # Metrics page, by the project lead only. The page signs in with Google and
 # sends the ID token; the check is here, not in the browser: the token must be
 # Google's, for our OAuth client, with a verified email in KARIMI_ADMIN_EMAILS.
-# Here alone the explorer's cases (text of adverts) leave the job's files.
+# Here alone the lens's cases (text of adverts) leave the job's files.
 
 
 class Decision(BaseModel):
@@ -263,17 +252,19 @@ def admin_me(request: Request) -> dict:
     return {"email": _admin(request)}
 
 
+# `/v1/admin/explorer` is the name before 2026-12-14, kept for a site not yet redeployed.
+@app.get("/v1/admin/lens")
 @app.get("/v1/admin/explorer")
-def admin_explorer(request: Request, last: int = 20) -> dict:
-    """The explorer's kinds of the latest runs, with their cases, and what was decided."""
+def admin_lens(request: Request, last: int = 20) -> dict:
+    """The lens's kinds of the latest runs, with their cases, and what was decided."""
     _admin(request)
     from . import inspector
 
     decided = inspector.latest_decisions(_store)
     lines = [json.loads(x) for x in (_store.read_text(check.HISTORY) or "").splitlines() if x.strip()]
     runs = []
-    for r in [x for x in lines if x.get("explorer")][-last:][::-1]:
-        ex = (read_json(_store, jf(r["job"], "check.json")) or {}).get("explorer") or {}
+    for r in [x for x in lines if inspector.lens_of(x)][-last:][::-1]:
+        ex = inspector.lens_of(read_json(_store, jf(r["job"], "check.json"))) or {}
         kinds = [{k: kd.get(k) for k in ("id", "title", "shape", "stage", "catalogue", "new", "count",
                                          "rejected_before", "cases")}
                  | {"decision": decided.get(kd["id"]) if (decided.get(kd["id"]) or {}).get("job") == r["job"] else None}
@@ -282,9 +273,10 @@ def admin_explorer(request: Request, last: int = 20) -> dict:
     return {"runs": runs}
 
 
+@app.post("/v1/admin/lens/decide")
 @app.post("/v1/admin/explorer/decide")
 def admin_decide(d: Decision, request: Request) -> dict:
-    """Confirm or turn down one of the explorer's kinds; written to the inspector's log."""
+    """Confirm or turn down one of the lens's new kinds; written to the inspector's log."""
     email = _admin(request)
     from . import inspector
 
@@ -394,7 +386,7 @@ def process_now(run: Run, request: Request) -> dict:
         raise HTTPException(413, f"at most {MAX_SYNC} postings per call; use /v1/jobs for more")
     inputs = [p.model_dump(exclude_none=True) for p in run.postings]
     t0 = time.time()
-    out = process(inputs, _fresh_dictionary(), translate=run.translate)
+    out = process(inputs, _dict, translate=run.translate)
     postings = _postings_out(out)
     job = _keep(inputs, postings, out["report"], run.translate, round(time.time() - t0, 1))
     return {"job": job, "postings": postings, "report": out["report"],
@@ -411,9 +403,6 @@ def _keep(inputs: list[dict], postings: list[dict], report: dict, translate: boo
     req_csv, post_csv = exports.tables(inputs, postings)
     _store.write_text(jf(job, "requirements.csv"), req_csv)
     _store.write_text(jf(job, "postings.csv"), post_csv)
-    if _dict is not None:
-        # what the curator agent proposes; its check puts them to the judge
-        curator.save_detected(_store, job, curator.detect(postings, _dict, job))
     write_json(_store, jf(job, "status.json"), {
         "job": job, "source": "process", "state": "done", "created": now(), "finished": now(),
         "translate": translate, "postings_total": len(inputs), "postings_done": len(inputs),

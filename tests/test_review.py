@@ -159,6 +159,43 @@ def test_the_judge_is_not_read_where_the_person_did_not_see_the_placement(tmp_pa
     assert review.shows_placement(items) and not review.shows_placement(old)
 
 
+def test_the_lens_is_measured_and_what_it_adds_to_the_detectors(tmp_path):
+    # 2026-12-14: the lens reads every item of the review's sample (`inspector.lens`)
+    store = LocalStore(tmp_path)
+    _run(store)
+    items = review.sample(store, JOB)
+    rules = [it["n"] for it in items if it["inspector"]]
+    clean = [it["n"] for it in items if not it["inspector"]]
+    # the lens calls two clean items wrong (one really is) and one flagged item wrong
+    read = {str(it["n"]): {"ok": True, "kinds": []} for it in items}
+    for n in (clean[0], clean[1], rules[0]):
+        read[str(n)] = {"ok": False, "kinds": ["frame_left"]}
+    read[str(clean[5])] = None                              # unreadable: not counted
+    review.write_lens(store, JOB, read, "gemini", "x3", "abc")
+    labels = _labels(items, 100, wrong_if_flagged=True)     # every detector flag is wrong
+    for lab in labels:
+        if lab["n"] == clean[0]:
+            lab["verdict"] = "incorrect"
+    s = review.submit(store, JOB, labels, "lead")
+    ln = s["lens"]
+    wrong = len(rules) + 1
+    assert ln["read"] == 99 and ln["read_incorrect"] == wrong
+    assert ln["flagged"] == 3 and ln["flagged_incorrect"] == 2 and ln["precision"] == round(2 / 3, 4)
+    assert ln["recall"] == round(2 / wrong, 4)
+    assert ln["rules_recall"] == round(len(rules) / wrong, 4) and ln["with_rules_recall"] == 1.0
+    pooled = review.summary(store, [JOB])["pooled"]
+    assert pooled["lens_reviews"] == 1 and pooled["with_rules_recall"] == 1.0
+    assert "frame_left" in store.read_text(f"reviews/{JOB}/lens.json")
+    assert "Tool" not in store.read_text(f"reviews/{JOB}/lens.json")      # ids, no text
+
+
+def test_a_review_without_the_lens_says_none(tmp_path):
+    store = LocalStore(tmp_path)
+    _run(store)
+    s = review.submit(store, JOB, _labels(review.sample(store, JOB), 60), "lead")
+    assert s["lens"] is None and review.summary(store, [JOB])["pooled"]["lens_precision"] is None
+
+
 def test_skipping_items_is_said(tmp_path):
     store = LocalStore(tmp_path)
     _run(store)

@@ -183,6 +183,27 @@ Cosa costa, dal più al meno:
 * il lotto: 4 task da 4 CPU, ognuno un quarto dei pezzi;
 * l'API: zero istanze quando nessuno la chiama (`--min-instances=0`). La prima
   chiamata dopo una pausa è lenta, ed è il motivo dei 120 secondi di attesa negli script.
+* la prova dei modelli aperti (sezione F): ~1,3 $ l'ora solo mentre la GPU è accesa,
+  ~0,7 $ al mese per i modelli nel bucket finché non lanci `purge`.
+
+### F. La prova dei modelli aperti (dal 12/12)
+
+Misura se un modello aperto divide le voci `llm` meglio delle regole. È solo una
+misura: in produzione non cambia niente. Il programma è `New project/llm_bench.py`,
+la GPU è un servizio Cloud Run **privato** in Belgio (`deploy/llm_bench.sh`).
+
+1. `sh deploy/llm_bench.sh 1`: bucket dei modelli e account che li può solo leggere.
+2. `sh deploy/llm_bench.sh 2`: Cloud Build scarica llama.cpp e i 4 modelli (~36 GB),
+   ognuno controllato con la sua impronta (`deploy/llm_bench_models.txt`). 15-20 minuti.
+3. `sh deploy/llm_bench.sh 3`: accende il servizio con una GPU L4. Si spegne da solo
+   dopo ~15 minuti senza richieste; carica un modello alla volta.
+4. Le domande ai modelli e il conteggio li lancia `llm_bench.py` (`ask`, `score`).
+5. Alla fine: `sh deploy/llm_bench.sh down` (niente più GPU), poi `purge` se i
+   modelli non servono più.
+
+Le risposte giuste si scrivono e si bloccano (`freeze`, impronta sha256) **prima**
+che un modello giri; le istruzioni si scrivono sulla metà "sviluppo", il voto si
+legge sulla metà tenuta da parte.
 
 ## 5. Trappole già trovate
 

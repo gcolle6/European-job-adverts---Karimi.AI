@@ -62,7 +62,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import curator, errors, explore, explorer, inspector
+from . import errors, explore, inspector
 from .metrics import NOVELTY
 from .store import jf, now, open_store, read_json, write_json
 
@@ -238,6 +238,15 @@ def task_slot() -> tuple[int, int]:
             max(1, int(os.environ.get("CLOUD_RUN_TASK_COUNT") or 1)))
 
 
+def review_items(store, job: str, postings: list[dict]) -> list[dict]:
+    """The items a person reviews (`review.py`): its sample if it is already drawn,
+    otherwise the sample it will draw, which is seeded by the job, so the same items."""
+    from . import review
+
+    kept = read_json(store, f"reviews/{job}/sample.json") if store is not None else None
+    return kept["items"] if kept else review.draw(postings, job)
+
+
 def review_pairs(store, job: str, postings: list[dict]) -> pd.DataFrame:
     """The decisions taken by similarity inside the items a person reviews (`review.py`).
 
@@ -246,9 +255,7 @@ def review_pairs(store, job: str, postings: list[dict]) -> pd.DataFrame:
     can be measured against the person's labels (2026-12-13)."""
     from . import review
 
-    kept = read_json(store, f"reviews/{job}/sample.json") if store is not None else None
-    items = kept["items"] if kept else review.draw(postings, job)
-    rows = review.placed_pairs(postings, items)
+    rows = review.placed_pairs(postings, review_items(store, job, postings))
     cols = ["n", "sample", "kind", "a", "b", "context", "a_example"]
     return pd.DataFrame(rows, columns=cols).drop_duplicates(["n", "sample", "a", "b"]).reset_index(drop=True)
 
@@ -566,26 +573,22 @@ def check(job: str, store=None, judge_url: str | None = None, reference: dict | 
                                         "the normalisation")})
     baseline = retest_baseline(store, s["retest_of"]) if s.get("retest_of") and postings is not None else None
 
-    # The explorer agent: Gemini reads a sample the inspector found nothing in
-    # and groups what it sees into kinds; new kinds are candidates for a person.
-    # Reported, never a light (`explorer.py` says why).
-    expl = None
-    if postings is not None and explorer.enabled():
+    # The inspector's lens: Gemini rereads a sample of the items its detectors
+    # passed, with the conventions in force, and the review's own items, so it
+    # can be measured against the person (`review.measure_lens`). Reported,
+    # never a light, until that measure is read (`inspector.py` says why).
+    if ins is not None and inspector.lens_enabled():
         try:
             rejected = [k for k, d in inspector.latest_decisions(store).items() if d["decision"] == "reject"]
-            expl = explorer.explore(postings, job, explorer.vertex_client(), inspector.catalogue_with(store),
-                                    rejected=rejected)
-        except Exception as e:  # noqa: BLE001 - the agent never fails the check
-            _log("WARNING", event="karimi_explorer_failed", job=job, error=type(e).__name__)
-
-    # The curator agent's proposals for this run (`curator.py`), put to the
-    # judge only if it passed its planted pairs: otherwise they wait, detected.
-    cur = None
-    if postings is not None:
-        try:
-            cur = curator.resolve(store, job, judge_url if canaries and canaries["trusted"] else None)
-        except Exception as e:  # noqa: BLE001 - the agent never fails the check
-            _log("WARNING", event="karimi_curator_failed", job=job, error=type(e).__name__)
+            rv_items = None if s.get("retest_of") else review_items(store, job, postings)
+            ins["lens"] = inspector.lens(postings, job, inspector.vertex_client(), inspector.catalogue_with(store),
+                                         rejected=rejected, review_items=rv_items)
+            if ins["lens"].get("review") is not None:
+                from . import review as _review
+                _review.write_lens(store, job, ins["lens"]["review"], ins["lens"]["model"],
+                                   inspector.LENS_PROMPT, ins["lens"]["conventions"])
+        except Exception as e:  # noqa: BLE001 - the lens never fails the check
+            _log("WARNING", event="karimi_lens_failed", job=job, error=type(e).__name__)
 
     # 4. drift. The history line carries this run's own verdict (levels 1-3);
     # a drift finding can only add yellow, so it is read off the line, not in it.
@@ -599,9 +602,7 @@ def check(job: str, store=None, judge_url: str | None = None, reference: dict | 
                                "canaries_missed": canaries["missed"] if canaries else None,
                                "errors": err,
                                **run_detail(report, findings, judged, canaries, suspects, ins),
-                               "curator": cur,
                                "error_estimate": est, "novelty": novelty,
-                               "explorer": explorer.public(expl),
                                "rules_version": s.get("rules_version"), "dict_version": s.get("dict_version"),
                                "retest_of": s.get("retest_of"), "baseline": baseline})
 
@@ -609,8 +610,8 @@ def check(job: str, store=None, judge_url: str | None = None, reference: dict | 
     out = {"job": job, "checked": now(), "overall": overall, "findings": findings, "judge": judged,
            "canaries": canaries, "errors": err, "error_examples": err_examples,
            "error_estimate": est, "novelty": novelty,
-           "split_suspects": suspects, "inspector": ins, "curator": cur,
-           "explorer": expl, "retest_of": s.get("retest_of"), "baseline": baseline,
+           "split_suspects": suspects, "inspector": ins,
+           "retest_of": s.get("retest_of"), "baseline": baseline,
            "judge_model": JUDGE_NAME if judge_url else None, "judge_prompt": JUDGE_PROMPT if judge_url else None,
            "to_check": {k: len(v) for k, v in (report or {}).get("to_check", {}).items()},
            "thresholds": {"p_red": P_RED, "p_yellow": P_YELLOW, "min_pairs": MIN_PAIRS, "ref_min_pairs": REF_MIN_PAIRS,

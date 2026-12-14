@@ -11,9 +11,9 @@ history and no page of the site.
 
 It takes the production code paths (`job.run`, then `check.check` with the
 local judge at http://127.0.0.1:8080), a local store under
-`New project/output/retests/<rules version>/`, the frozen dictionary and the
-curator's resolved spellings. The originals are copied from the bucket
-READ-ONLY with `gcloud storage cp`. Explorer (Gemini) off.
+`New project/output/retests/<rules version>/` and the frozen dictionary. The
+originals are copied from the bucket READ-ONLY with `gcloud storage cp`. The
+inspector's lens (Gemini) off.
 
 The comparison is the retest against the ORIGINAL OUTPUT READ BY TODAY'S
 INSPECTOR (`check.retest_baseline`), never against the colour of the day: the
@@ -64,12 +64,11 @@ def main() -> int:
     os.environ["KARIMI_DICT"] = str(dict_dir)
     os.environ.setdefault("KARIMI_JUDGE_URL", "http://127.0.0.1:8080")
     os.environ.setdefault("KARIMI_JUDGE_REFERENCE", str(ROOT / "judge_reference.json"))
-    for k in ("KARIMI_RUN_CHECK", "KARIMI_RUN_JOB", "KARIMI_EXPLORER"):
+    for k in ("KARIMI_RUN_CHECK", "KARIMI_RUN_JOB", "KARIMI_EXPLORER", "KARIMI_LENS"):
         os.environ.pop(k, None)
 
     out_dir = ROOT / "New project/output/retests" / RULES_VERSION
     local = LocalStore(out_dir / "store")
-    gcloud_cp(f"{BUCKET}/curator/aliases.jsonl", out_dir / "store/curator/aliases.jsonl")
     d = Dictionary(os.environ["KARIMI_DICT"])
     results_file = out_dir / "results.json"
     out = json.loads(results_file.read_text(encoding="utf-8")) if results_file.exists() else {}

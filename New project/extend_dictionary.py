@@ -1,7 +1,6 @@
 """A dictionary extended, not rebuilt: an old one, plus what a new family brings that it cannot place.
 
     python "New project/extend_dictionary.py" 0.5.0                     # from 0.4.9 and the strategy base
-    python "New project/extend_dictionary.py" 0.5.0 --aliases <folder>  # with the curator's aliases
 
 Decided 2026-12-09 (the user): the strategy and consulting adverts join the
 dictionary the software ones made, and the software part does not move. So
@@ -12,7 +11,7 @@ what 0.4.9 could not place.
 Input: the strategy base, processed by the library against 0.4.9
 (`strategy_base.py`), so each requirement carries the lookup the API gave it:
 
-* `known` (the same core, another spelling, a bare core, a curator alias) or
+* `known` (the same core, another spelling, a bare core) or
   `group` (a known core at cosine 0.90+): the API already places it in a group
   of 0.4.9. Not added: adding it would change nothing it is looked up as, and
   could rename a software group (a group is named by its commonest spelling);
@@ -66,9 +65,8 @@ import group_requirements as gr  # noqa: E402
 from karimi import embed  # noqa: E402
 from karimi import normalise_req  # noqa: E402
 from karimi import normalise_title as nt  # noqa: E402
-from karimi_normalise import Dictionary, curator  # noqa: E402
+from karimi_normalise import Dictionary  # noqa: E402
 from karimi_normalise import dictionary as dc  # noqa: E402
-from karimi_normalise.store import LocalStore  # noqa: E402
 from karimi_normalise.versions import RULES_VERSION, fingerprint  # noqa: E402
 
 STORE = HERE / "output" / "dictionaries"
@@ -161,7 +159,6 @@ def main() -> None:
     a.add_argument("version")
     a.add_argument("--base", default="0.4.9", help="the dictionary extended")
     a.add_argument("--results", default=str(STRATEGY / "base_results.jsonl"))
-    a.add_argument("--aliases", help="a folder holding curator/aliases.jsonl, the bucket's copy")
     a.add_argument("--store", default=str(STORE), help="where the new dictionary goes (a dry run: elsewhere)")
     a.add_argument("--out", default=str(STRATEGY), help="where the base's tables and the summary go")
     a = a.parse_args()
@@ -235,7 +232,7 @@ def main() -> None:
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    # the base as the explorer counts it, placed by the new dictionary (and the aliases, as the API)
+    # the base as the explorer counts it, placed by the new dictionary, as the API places it
     d = Dictionary(out)
     # The names a software reader sees, before and after: none may change. Measured, not
     # inferred (2026-12-10): counting each topic's largest group said 1,422 topics of 0.4.9
@@ -243,8 +240,6 @@ def main() -> None:
     # and takes that group's name, and no 0.4.9 group is renamed (`n` capped above): 0 changed.
     renamed = {k: [old.name(k), d.name(k)] for k in set(c0.req_group) | set(c0.req_topic)
                if old.name(k) != d.name(k)}
-    if a.aliases:
-        curator.attach(d, LocalStore(a.aliases))
     keys = list(zip(atoms.space.fillna(""), atoms.core.fillna("")))
     looked = dict(zip(dict.fromkeys(keys), d.lookup_requirements(list(dict.fromkeys(keys)))))
     atoms = atoms.assign(req_group=[looked[k].group for k in keys], req_topic=[looked[k].topic for k in keys],

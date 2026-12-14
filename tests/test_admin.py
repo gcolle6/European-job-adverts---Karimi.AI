@@ -1,9 +1,11 @@
-"""Only the project lead decides on the explorer's kinds: the Google sign-in the API checks.
+"""Only the project lead decides on the new kinds of the inspector's lens: the Google sign-in the API checks.
 
     python -m pytest tests/test_admin.py
 
 Google's token check is replaced by a stand-in that knows three tokens; the
 rest (who may decide, what is written, what the site then shows) is the real code.
+The run below was checked before 2026-12-14, when the lens was the explorer agent:
+its kinds are under `explorer`, and are read as the lens's.
 """
 
 from __future__ import annotations
@@ -83,9 +85,10 @@ def test_nobody_when_not_configured(api, monkeypatch):
 
 def test_the_lead_sees_the_cases_the_site_never_does(api):
     mod, c = api
-    runs = c.get("/v1/admin/explorer", headers=_as("good")).json()["runs"]
+    runs = c.get("/v1/admin/lens", headers=_as("good")).json()["runs"]
     assert runs[0]["kinds"][0]["cases"][0]["item"] == "Je kunt schakelen"
-    assert c.get("/v1/admin/explorer", headers=_as("other")).status_code == 403
+    assert c.get("/v1/admin/explorer", headers=_as("good")).json()["runs"] == runs   # the old name, kept
+    assert c.get("/v1/admin/lens", headers=_as("other")).status_code == 403
     assert "Je kunt" not in json.dumps(dashboard.aggregate(mod._store, None, ""))
 
 
@@ -96,32 +99,14 @@ def test_a_decision_is_written_and_the_catalogue_takes_it(api):
     assert bad.status_code == 403 and not inspector.decisions(mod._store)
     assert c.post("/v1/admin/explorer/decide", headers=_as("good"),
                   json={"job": JOB, "kind": "invented", "decision": "confirm"}).status_code == 404
-    r = c.post("/v1/admin/explorer/decide", headers=_as("good"),
+    r = c.post("/v1/admin/lens/decide", headers=_as("good"),
                json={"job": JOB, "kind": "full_sentence_kept", "decision": "confirm", "note": "yes"})
     assert r.status_code == 200 and r.json()["decision"] == "confirm"
     entry = next(e for e in inspector.catalogue_with(mod._store) if e["id"] == "full_sentence_kept")
     assert entry["status"] == "open" and entry["confirmed"] and entry["detector"] is None
     m = dashboard.aggregate(mod._store, None, "")
-    assert m["agents"]["explorer"]["entries"][0]["kinds"][0]["decision"] == "confirm"
-    assert m["agents"]["explorer"]["candidates"] == 0
+    lens = m["agents"]["inspector"]["lens"]
+    assert lens["entries"][0]["kinds"][0]["decision"] == "confirm" and lens["candidates"] == 0
+    assert "explorer" not in m["agents"] and "curator" not in m["agents"]
     assert LEAD not in json.dumps(m)                 # who decided stays out of the public page
 
-
-def test_a_rejected_kind_is_offered_back_as_known():
-    from karimi_normalise import explorer
-
-    class Fake:
-        model = "fake"
-        seen = ""
-
-        def ask(self, system, user):
-            if user.startswith("Item:"):
-                return json.dumps({"ok": False, "problems": [{"stage": "split", "what": "w", "pattern": "p"}]})
-            Fake.seen = system
-            return json.dumps({"kinds": [{"id": "x", "title": "t", "shape": "s", "stage": "split",
-                                          "catalogue": "old_kind", "members": [0]}]})
-
-    post = {"id": "p", "requirements": [{"item_idx": 0, "item": "A", "atom": "A", "core": "A", "key": "A"}]}
-    ex = explorer.explore([post], "j", Fake(), entries=[], rejected=["old_kind"])
-    assert "old_kind" in Fake.seen
-    assert ex["kinds"][0]["rejected_before"] and not ex["kinds"][0]["new"]

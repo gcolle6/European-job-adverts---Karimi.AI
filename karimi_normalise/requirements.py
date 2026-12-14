@@ -72,7 +72,7 @@ class Requirement:
     match: str = ""         # known | group | topic | nuovo | empty | non_cercato, "" without a dictionary
     match_cosine: float | None = None
     match_via: str = ""      # the known core it was placed by: what a check compares it with
-    match_by: str = ""       # "" the frozen dictionary; `curator` an agent's resolved spelling (`curator.py`)
+    match_by: str = ""       # "" the frozen dictionary; `curator` on outputs before 2026-12-14, when that agent left
     rules_version: str = RULES_VERSION
     dict_version: str = ""
 

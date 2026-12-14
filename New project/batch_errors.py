@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from karimi_normalise import errors  # noqa: E402
+from karimi_normalise import errors, inspector  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -49,12 +49,13 @@ def main(argv: list[str] | None = None) -> None:
                 print(f"     en {en[:120]}")
             print(f"        {r['atom'][:70]} -> {r['key'][:70]}")
     check = batch / "check.json"
-    ex = (json.loads(check.read_text(encoding="utf-8")) if check.exists() else {}).get("explorer") or {}
+    # the inspector's lens (the explorer agent's reading before 2026-12-14)
+    ex = inspector.lens_of(json.loads(check.read_text(encoding="utf-8")) if check.exists() else {}) or {}
     if ex and not ex.get("grouped", True):
-        print(f"\n## explorer: {ex.get('problems')} problems the model could not group")
+        print(f"\n## lens: {ex.get('problems')} problems the model could not group")
     for kd in ex.get("kinds") or []:
         tag = "NEW" if kd.get("new") else f"= {kd.get('catalogue')}"
-        print(f"\n## explorer {tag}: {kd['id']} ({kd.get('count')}) {kd.get('title')} | {kd.get('shape')}")
+        print(f"\n## lens {tag}: {kd['id']} ({kd.get('count')}) {kd.get('title')} | {kd.get('shape')}")
         for c in kd.get("cases") or []:
             print(f"   ITEM {c['item'][:120]}\n        {c.get('what')}\n        made {c.get('made')}")
 

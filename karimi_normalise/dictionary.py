@@ -57,7 +57,7 @@ class ReqMatch:
     status: str         # known | group | topic | nuovo | empty | non_cercato
     cosine: float | None = None
     via: str = ""       # the known core it was matched to
-    by: str = ""        # who placed it: "" the frozen dictionary, `curator` an agent's resolved entry
+    by: str = ""        # who placed it: "" the frozen dictionary (`curator` on outputs before 2026-12-14)
 
 
 CASING_MIN_N = 5          # occurrences of a word, outside the first position of a core
@@ -132,7 +132,6 @@ class Dictionary:
     def _setup(self, manifest, cores, vectors, titles, acronyms, reference) -> None:
         self.manifest = manifest
         self.version = self.base_version = manifest["dict_version"]
-        self._aliases: dict[tuple[str, str], dict] = {}
         self.group_threshold = manifest["group_threshold"]
         self.topic_threshold = manifest["topic_threshold"]
         # Dictionaries from rules 0.3.0 on are keyed by space (`normalise_req.space`):
@@ -197,7 +196,7 @@ class Dictionary:
 
     def lookup_requirements(self, parts: list[tuple[str, str]]) -> list[ReqMatch]:
         """(space, core) -> match, for many at once: unknown cores are embedded together."""
-        out: list[ReqMatch | None] = [self._known(h, c) or self._alias(h, c) for h, c in parts]
+        out: list[ReqMatch | None] = [self._known(h, c) for h, c in parts]
         todo = [k for k, m in enumerate(out) if m is None]
         if todo:
             try:
@@ -214,19 +213,6 @@ class Dictionary:
     def name(self, group_or_topic: str) -> str:
         """The readable name of a group or topic, "" when unknown."""
         return self._name.get(group_or_topic, "") if group_or_topic else ""
-
-    def set_aliases(self, entries: dict[tuple[str, str], dict]) -> None:
-        """Spellings an agent resolved (`curator.attach`): (space, canon) -> entry. The version
-        says how many, `0.2.0+a3`, so an output always names what made it."""
-        self._aliases = dict(entries)
-        self.version = f"{self.base_version}+a{len(entries)}" if entries else self.base_version
-
-    def _alias(self, head: str, core: str) -> ReqMatch | None:
-        e = self._aliases.get((head, normalise_req.canon(core))) if core.strip() else None
-        if e is None or e.get("target_group") not in self._topic_of:
-            return None
-        return ReqMatch(e["target_group"], self._topic_of[e["target_group"]], "known", 1.0,
-                        e.get("target_core", ""), by=e.get("detected_by", "curator"))
 
     def _known(self, head: str, core: str) -> ReqMatch | None:
         if not core.strip():

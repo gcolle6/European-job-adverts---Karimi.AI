@@ -13,8 +13,6 @@
 #   ~/.docker/bin/inference/llama-server.exe -m model/judge.gguf --port 8080 -c 8192
 #
 # Each step, what it gives:
-#   aliases   the curator's resolved spellings, copied from the bucket (read only),
-#             so the base is looked up as the API looks it up
 #   base      the strategy base (the first 8,595 postings of the batches' order)
 #             through the library against 0.4.9: the Cloud Run base job's results if
 #             they are there (send_batch.sh base), else here, resumable
@@ -31,7 +29,6 @@ cd "$(dirname "$0")/.."
 PY="${KARIMI_PYTHON:-C:/Users/giaco/AppData/Local/Programs/Python/Python311/python.exe}"
 SDK="${CLOUDSDK_ROOT:-/c/Users/giaco/AppData/Local/Google/Cloud SDK/google-cloud-sdk}"
 STRATEGY="New project/output/strategy"
-ALIASES="$STRATEGY/aliases_store"
 export PYTHONIOENCODING=utf-8
 step() { echo "### $(date +%H:%M:%S) $*"; }
 
@@ -43,10 +40,6 @@ curl -sf -m 10 "$JUDGE/health" > /dev/null || { echo "the judge does not answer 
 [ -z "$(git status --porcelain karimi karimi_normalise "New project/strategy_base.py" \
         "New project/extend_dictionary.py")" ] || { echo "uncommitted code: commit first"; exit 1; }
 
-step aliases
-mkdir -p "$ALIASES/curator"
-"$SDK/platform/bundledpython/python.exe" "$SDK/lib/gcloud.py" storage cp \
-    gs://karimi-normalise-2026-jobs/curator/aliases.jsonl "$ALIASES/curator/aliases.jsonl"
 # The base on Cloud Run (`sh deploy/send_batch.sh base`, ~25 minutes on four tasks) when it is
 # there; else on this machine, the same code, hours when the machine is busy (2026-12-09).
 if [ -s "$STRATEGY/base_job/results.jsonl" ]; then
@@ -54,9 +47,9 @@ if [ -s "$STRATEGY/base_job/results.jsonl" ]; then
     step "base: the Cloud Run job's ($RESULTS)"
 else
     RESULTS="$STRATEGY/base_results.jsonl"
-    step base;  "$PY" "New project/strategy_base.py" --aliases "$ALIASES"
+    step base;  "$PY" "New project/strategy_base.py"
 fi
-step extend;   "$PY" "New project/extend_dictionary.py" "$DICT" --base "$BASE_DICT" --aliases "$ALIASES" \
+step extend;   "$PY" "New project/extend_dictionary.py" "$DICT" --base "$BASE_DICT" \
                    --results "$RESULTS"
 step parity;   "$PY" -m karimi_normalise.parity --dict "$DICT" --n 200
 step quality;  "$PY" -m karimi_normalise.quality --dict "$DICT"
